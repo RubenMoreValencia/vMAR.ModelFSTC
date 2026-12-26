@@ -1,0 +1,63 @@
+{
+  "schema": "vmar.modelfstc.exchange/0.1",
+  "name": "contaminante",
+  "entities": [
+    {
+      "id": "M",
+      "label": "M",
+      "unit": "kg",
+      "source": "Caso sintético H11",
+      "kind": "stock",
+      "expression": null,
+      "initial": 10
+    },
+    {
+      "id": "entrada",
+      "label": "entrada",
+      "unit": "kg/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "carga",
+      "initial": null,
+      "origin": null,
+      "destination": "M",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "degradacion",
+      "label": "degradacion",
+      "unit": "kg/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "k * M",
+      "initial": null,
+      "origin": "M",
+      "destination": null,
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "k",
+      "label": "k",
+      "unit": "1/d",
+      "source": "Caso sintético H11",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.05
+    },
+    {
+      "id": "carga",
+      "label": "carga",
+      "unit": "kg/d",
+      "source": "Caso sintético H11",
+      "kind": "input",
+      "expression": null,
+      "initial": null
+    }
+  ],
+  "hypotheses": [],
+  "causal_edges": null
+}

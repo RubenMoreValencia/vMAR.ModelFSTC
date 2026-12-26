@@ -1,0 +1,63 @@
+{
+  "schema": "vmar.modelfstc.exchange/0.1",
+  "name": "capital",
+  "entities": [
+    {
+      "id": "K",
+      "label": "K",
+      "unit": "soles",
+      "source": "Caso sintético H11",
+      "kind": "stock",
+      "expression": null,
+      "initial": 10
+    },
+    {
+      "id": "entrada",
+      "label": "entrada",
+      "unit": "soles/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "inversion",
+      "initial": null,
+      "origin": null,
+      "destination": "K",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "depreciacion",
+      "label": "depreciacion",
+      "unit": "soles/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "k * K",
+      "initial": null,
+      "origin": "K",
+      "destination": null,
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "k",
+      "label": "k",
+      "unit": "1/d",
+      "source": "Caso sintético H11",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.08
+    },
+    {
+      "id": "inversion",
+      "label": "inversion",
+      "unit": "soles/d",
+      "source": "Caso sintético H11",
+      "kind": "input",
+      "expression": null,
+      "initial": null
+    }
+  ],
+  "hypotheses": [],
+  "causal_edges": null
+}

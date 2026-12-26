@@ -1,0 +1,19 @@
+digraph forrester {
+  rankdir=LR;
+  n0 [shape=box,label="Volumen"];
+  n1 [shape=diamond,label="Entrada"];
+  n2 [shape=diamond,label="Descarga"];
+  n3 [shape=ellipse,label="Coeficiente"];
+  n4 [shape=ellipse,label="Aporte externo"];
+  n5 [shape=hexagon,label="Descarga percibida"];
+  boundary1_0 [shape=circle,label="Exterior"];
+  boundary1_0 -> n1;
+  n1 -> n0;
+  n4 -> n1 [style=dashed];
+  n0 -> n2;
+  boundary2_1 [shape=circle,label="Exterior"];
+  n2 -> boundary2_1;
+  n0 -> n2 [style=dashed];
+  n3 -> n2 [style=dashed];
+  n2 -> n5 [style=dashed];
+}

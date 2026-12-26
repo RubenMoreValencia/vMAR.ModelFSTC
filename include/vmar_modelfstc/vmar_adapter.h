@@ -1,0 +1,25 @@
+#ifndef VMAR_MODELFSTC_ADAPTER_H
+#define VMAR_MODELFSTC_ADAPTER_H
+#include "vmar_modelfstc/delay.h"
+#include <vmar/vmar.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+typedef struct mf_vmar_context mf_vmar_context;
+/* Completa las entradas INPUT por índice de entidad para el tiempo indicado. */
+typedef mf_status (*mf_external_fn)(double time, double *values, size_t count, void *user);
+/* compiled debe vivir más que context. Cada contexto es para un consumidor simultáneo. */
+mf_status mf_vmar_context_create(const mf_compiled *compiled, mf_external_fn external,
+                                 void *user, mf_vmar_context **out);
+void mf_vmar_context_destroy(mf_vmar_context *context);
+vmar_status mf_vmar_field(double time, const double *state, size_t dimension,
+                          double *derivative, void *context);
+mf_status mf_vmar_workspace(vmar_integrator method, size_t dimension, size_t *required);
+mf_status mf_vmar_step(mf_vmar_context *context, vmar_integrator method,
+    double time, double step, const double *state, size_t dimension,
+    double *workspace, size_t workspace_doubles, double *next_state);
+#ifdef __cplusplus
+}
+#endif
+#endif

@@ -1,0 +1,38 @@
+{
+  "milestone": "H12",
+  "technical_status": "pass-local",
+  "owner_approval": "pending",
+  "platform": "Darwin",
+  "machine": "x86_64",
+  "release_tests": 15,
+  "san_tests": 13,
+  "equdif_enabled": true,
+  "installed_consumer": "pass",
+  "G0": "review: upstream identity and license require owner verification",
+  "G1": "pass tested contracts; automatic dimensional analysis not implemented",
+  "G2": "pass analytical, local sensitivity and convergence tests",
+  "G3": "pass on this platform; R/Python tested in Release only",
+  "G4": "source hashes and local evidence checked",
+  "providers": [
+    {
+      "provider": "vMAR",
+      "local_commit": null,
+      "github_identity": "unverified",
+      "declared_version": "0.2.0",
+      "source_status": "fingerprinted",
+      "source_files": 31,
+      "source_sha256": "6dffca093eee5e973113565edb966417ea4c8cf5a63f5da141a0840186d98911",
+      "scope": "CMakeLists.txt, src, include, cmake, license files"
+    },
+    {
+      "provider": "vMAR.EQUDIF",
+      "local_commit": null,
+      "github_identity": "unverified",
+      "declared_version": "0.5.0",
+      "source_status": "fingerprinted",
+      "source_files": 11,
+      "source_sha256": "12e11a028b349a1c709874623a1a92a6f5a235945eb7dd679b4969ed2d4ebd5b",
+      "scope": "CMakeLists.txt, src, include, cmake, license files"
+    }
+  ]
+}

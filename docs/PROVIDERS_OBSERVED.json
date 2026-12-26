@@ -1,0 +1,21 @@
+{
+  "observed_on": "2026-12-25",
+  "scope": "GitHub default HEAD observed read-only; local source identity not established",
+  "repositories": {
+    "vMAR": {
+      "url": "https://github.com/RubenMoreValencia/vMAR",
+      "head": "4fc272a4421403003e15b7422e78ef6b3830e2ce",
+      "license_observed": "MIT"
+    },
+    "vMAR.EQUDIF": {
+      "url": "https://github.com/RubenMoreValencia/vMAR.EQUDIF",
+      "head": "acdbf7191c42880f90183db5ae110d966e2f75df",
+      "license_observed": "MIT"
+    },
+    "vMAR.RODyn": {
+      "url": "https://github.com/RubenMoreValencia/vMAR.RODyn",
+      "head": "2722062aefbe93babe85bfd064565ca9918324a9",
+      "role": "reference only; not linked directly"
+    }
+  }
+}

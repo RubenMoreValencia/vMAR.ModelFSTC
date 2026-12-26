@@ -1,0 +1,17 @@
+flowchart LR
+  n0["Volumen"]
+  n1{{"Entrada"}}
+  n2{{"Descarga"}}
+  n3(("Coeficiente"))
+  n4(("Aporte externo"))
+  n5(("Descarga percibida"))
+  boundary1_0(("Exterior"))
+  boundary1_0 --> n1
+  n1 --> n0
+  n4 -.-> n1
+  n0 --> n2
+  boundary2_1(("Exterior"))
+  n2 --> boundary2_1
+  n0 -.-> n2
+  n3 -.-> n2
+  n2 -.-> n5

@@ -1,0 +1,72 @@
+{
+  "schema": "vmar.modelfstc.exchange/0.1",
+  "name": "salud_sis",
+  "entities": [
+    {
+      "id": "I",
+      "label": "I",
+      "unit": "persona",
+      "source": "Caso sintético H11",
+      "kind": "stock",
+      "expression": null,
+      "initial": 10
+    },
+    {
+      "id": "contagio",
+      "label": "contagio",
+      "unit": "persona/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "beta * I * (N - I) / N",
+      "initial": null,
+      "origin": null,
+      "destination": "I",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "recuperacion",
+      "label": "recuperacion",
+      "unit": "persona/d",
+      "source": "Caso sintético H11",
+      "kind": "flow",
+      "expression": "gamma * I",
+      "initial": null,
+      "origin": "I",
+      "destination": null,
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "N",
+      "label": "N",
+      "unit": "persona",
+      "source": "Caso sintético H11",
+      "kind": "constant",
+      "expression": null,
+      "initial": 100
+    },
+    {
+      "id": "beta",
+      "label": "beta",
+      "unit": "1/d",
+      "source": "Caso sintético H11",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.3
+    },
+    {
+      "id": "gamma",
+      "label": "gamma",
+      "unit": "1/d",
+      "source": "Caso sintético H11",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.1
+    }
+  ],
+  "hypotheses": [],
+  "causal_edges": null
+}

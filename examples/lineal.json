@@ -1,0 +1,7 @@
+{"schema":"vmar.modelfstc.exchange/0.1","name":"Reservorio lineal","entities":[
+{"id":"V","label":"Volumen","unit":"m3","source":null,"kind":"stock","expression":null,"initial":10},
+{"id":"I","label":"Entrada","unit":"m3/d","source":null,"kind":"flow","expression":"U","initial":null,"origin":null,"destination":"V","signed":false,"origin_factor":1,"destination_factor":1},
+{"id":"Q","label":"Salida","unit":"m3/d","source":null,"kind":"flow","expression":"K * V","initial":null,"origin":"V","destination":null,"signed":false,"origin_factor":1,"destination_factor":1},
+{"id":"K","label":"K","unit":"1/d","source":null,"kind":"constant","expression":null,"initial":0.2},
+{"id":"U","label":"Aporte","unit":"m3/d","source":null,"kind":"input","expression":null,"initial":null}
+],"hypotheses":[],"causal_edges":null}

@@ -1,0 +1,14 @@
+{
+  "project": "vMAR.ModelFSTC",
+  "software_version": "0.1.0",
+  "release_state": "validated-local-candidate",
+  "api_version": "0.1",
+  "abi_stability": "experimental-0.x",
+  "milestone": "H12",
+  "acceptance": "technical-local-pass-owner-approval-pending",
+  "publication": "manual-owner-controlled",
+  "provider_requirements": {
+    "vMAR": "0.2.0",
+    "vMAR.EQUDIF": "0.5.0 optional"
+  }
+}

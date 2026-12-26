@@ -1,0 +1,13 @@
+flowchart LR
+  n0["V"]
+  n1["I"]
+  n2["Q"]
+  n3["K"]
+  n4["U"]
+  n5["D"]
+  n4 -->|"+ expression"| n1
+  n0 -->|"+ expression"| n2
+  n3 -->|"+ expression"| n2
+  n2 -.->|"+ delay"| n5
+  n1 -->|"+ balance"| n0
+  n2 -->|"- balance"| n0

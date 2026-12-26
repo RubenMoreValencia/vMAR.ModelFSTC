@@ -1,0 +1,15 @@
+digraph causal {
+  rankdir=LR;
+  n0 [label="V"];
+  n1 [label="I"];
+  n2 [label="Q"];
+  n3 [label="K"];
+  n4 [label="U"];
+  n5 [label="D"];
+  n4 -> n1 [label="+ expression",style=solid];
+  n0 -> n2 [label="+ expression",style=solid];
+  n3 -> n2 [label="+ expression",style=solid];
+  n2 -> n5 [label="+ delay",style=dashed];
+  n1 -> n0 [label="+ balance",style=solid];
+  n2 -> n0 [label="- balance",style=solid];
+}
