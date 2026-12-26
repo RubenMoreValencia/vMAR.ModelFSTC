@@ -19,6 +19,11 @@ mf_status mf_vmar_workspace(vmar_integrator method, size_t dimension, size_t *re
 mf_status mf_vmar_step(mf_vmar_context *context, vmar_integrator method,
     double time, double step, const double *state, size_t dimension,
     double *workspace, size_t workspace_doubles, double *next_state);
+/* Trayectoria por pasos fijos. Salida por filas (steps+1)*states, incluida inicial.
+   written cuenta filas completas; en fallo conserva las filas anteriores. */
+mf_status mf_vmar_integrate(mf_vmar_context *context, vmar_integrator method,
+    double t0, double step, size_t steps, const double *initial, size_t states,
+    double *trajectory, size_t capacity, size_t *written);
 #ifdef __cplusplus
 }
 #endif

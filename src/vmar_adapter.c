@@ -1,6 +1,7 @@
 #include "vmar_modelfstc/vmar_adapter.h"
 #include <math.h>
 #include <stdint.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -77,4 +78,33 @@ mf_status mf_vmar_step(mf_vmar_context *ctx,vmar_integrator method,double time,d
     vmar_status s=vmar_step(method,time,step,mf_vmar_field,ctx,state,dimension,
                            workspace,workspace_doubles,next);
     return ctx->field_status!=MF_OK ? ctx->field_status : from_vmar(s);
+}
+
+mf_status mf_vmar_integrate(mf_vmar_context *ctx,vmar_integrator method,
+    double t0,double step,size_t steps,const double *initial,size_t n,
+    double *trajectory,size_t capacity,size_t *written)
+{
+    if (written) *written=0;
+    if (!ctx || !initial || !trajectory || !written || n!=ctx->states ||
+        !isfinite(t0) || !isfinite(step) || step<=0 || steps==SIZE_MAX ||
+        !n || steps+1>SIZE_MAX/n || (steps+1)*n>SIZE_MAX/sizeof(double) || capacity<(steps+1)*n ||
+        !isfinite(t0+step*(double)steps)) return MF_ERR_ARGUMENT;
+    size_t need=0;
+    mf_status st=mf_vmar_workspace(method,n,&need);
+    if (st!=MF_OK || need>SIZE_MAX/sizeof(double) || n>SIZE_MAX/sizeof(double))
+        return st==MF_OK?MF_ERR_MEMORY:st;
+    double *work=malloc(need*sizeof(*work)), *next=malloc(n*sizeof(*next));
+    if (!work || !next) { free(work); free(next); return MF_ERR_MEMORY; }
+    for (size_t i=0;i<n;++i) if (!isfinite(initial[i])) {
+        free(work); free(next); return MF_ERR_DOMAIN;
+    }
+    memcpy(trajectory,initial,n*sizeof(*initial)); *written=1;
+    for (size_t j=0;j<steps;++j) {
+        double t=t0+step*(double)j;
+        if (!isfinite(t) || t+step<=t) { st=MF_ERR_DOMAIN; break; }
+        st=mf_vmar_step(ctx,method,t,step,trajectory+j*n,n,work,need,next);
+        if (st!=MF_OK) break;
+        memcpy(trajectory+(j+1)*n,next,n*sizeof(*next)); ++*written;
+    }
+    free(work); free(next); return st;
 }

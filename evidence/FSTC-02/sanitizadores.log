@@ -1,0 +1,3 @@
+h02 ASan/UBSan PASS (detect_leaks=0)
+h02_vmar ASan/UBSan PASS (detect_leaks=0)
+LeakSanitizer no disponible en este entorno.

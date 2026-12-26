@@ -215,7 +215,15 @@ static int keys_allowed(const node *n,const char *const *keys,size_t count)
 }
 #define FIELD(n,k) field((n),(k))
 #define STR(n,k) str(FIELD((n),(k)))
-static mf_status build(const node *root,mf_model **out)
+static void describe(mf_error_info *e,mf_status status,const char *id,const char *field,const char *message)
+{
+    if (!e) return;
+    e->status=status;
+    snprintf(e->entity_id,sizeof(e->entity_id),"%s",id?id:"");
+    snprintf(e->field,sizeof(e->field),"%s",field?field:"");
+    snprintf(e->message,sizeof(e->message),"%s",message?message:"");
+}
+static mf_status build(const node *root,mf_model **out,mf_error_info *error)
 {
     static const char *const top[]={"schema","name","entities","hypotheses","causal_edges"};
     static const char *const fields[]={"id","label","unit","source","kind","expression",
@@ -227,9 +235,11 @@ static mf_status build(const node *root,mf_model **out)
     if (!schema || strcmp(schema,"vmar.modelfstc.exchange/0.1") || !name ||
         !entities || entities->type!='[') return MF_ERR_EXPRESSION;
     mf_model *m=NULL;
+    const char *error_id=NULL, *error_field=NULL, *reason="Modelo no valido";
     mf_status st=mf_model_create(name,&m);
     if (st!=MF_OK) return st;
     for (const node *e=entities->child;e;e=e->next) {
+        error_id=STR(e,"id"); error_field="entity"; reason="Entidad o tipo de campo invalido";
         mf_kind k;
         if (!keys_allowed(e,fields,14) || !kind(STR(e,"kind"),&k) ||
             !string_or_null(FIELD(e,"label")) || !string_or_null(FIELD(e,"source"))) {
@@ -240,11 +250,14 @@ static mf_status build(const node *root,mf_model **out)
         if (st!=MF_OK) goto done;
         const node *initial=FIELD(e,"initial"), *expr=FIELD(e,"expression");
         double x;
+        error_field="expression"; reason="Se requiere expression de tipo cadena o null";
         if (!initial || !expr || !string_or_null(expr)) { st=MF_ERR_EXPRESSION; goto done; }
+        error_field="initial"; reason="Valor inicial invalido";
         if (!(initial->type=='n' && !initial->value)) {
             if (!number(initial,&x)) { st=MF_ERR_EXPRESSION; goto done; }
             st=mf_set_initial(m,spec.id,x);
         }
+        error_field="expression"; reason="Expresion invalida";
         if (st==MF_OK && k!=MF_DELAY && str(expr)) st=mf_set_expression(m,spec.id,str(expr));
         if (st==MF_OK && k==MF_DELAY) {
             double tau, stages;
@@ -257,6 +270,7 @@ static mf_status build(const node *root,mf_model **out)
     }
     for (const node *e=entities->child;e;e=e->next) {
         if (strcmp(STR(e,"kind"),"flow")) continue;
+        error_id=STR(e,"id"); error_field="flow"; reason="Conexiones o factores de flujo invalidos";
         const node *o=FIELD(e,"origin"), *d=FIELD(e,"destination"), *sg=FIELD(e,"signed");
         double a,b;
         if (!string_or_null(o) || !string_or_null(d) || !sg || (sg->type!='t' && sg->type!='f') ||
@@ -294,25 +308,55 @@ static mf_status build(const node *root,mf_model **out)
         st=mf_add_causal_hypothesis(m,&link);
         if (st!=MF_OK) goto done;
     }
+    error_id=NULL; error_field="model"; reason="Modelo no valido";
     st=mf_validate(m);
+    if (st!=MF_OK) {
+        const mf_diagnostic *d=mf_diagnostic_at(m,0);
+        if (d) {
+            error_id=d->entity_id; reason=d->message;
+            if (error_id) error_field="expression";
+        }
+    }
 done:
+    if (st!=MF_OK) describe(error,st,error_id,error_field,reason);
     if (st!=MF_OK) mf_model_destroy(m);
     else *out=m;
     return st;
 }
-mf_status mf_import_json(FILE *stream,mf_model **out)
+mf_status mf_import_json_ex(FILE *stream,mf_model **out,mf_error_info *error)
 {
-    if (!out) return MF_ERR_ARGUMENT;
+    if (error) memset(error,0,sizeof(*error));
+    if (!out || !stream) {
+        if (out) *out=NULL;
+        describe(error,MF_ERR_ARGUMENT,NULL,"stream","Argumento invalido");
+        return MF_ERR_ARGUMENT;
+    }
     *out=NULL;
-    if (!stream) return MF_ERR_ARGUMENT;
     unsigned char *buf=malloc(MAX_BYTES+1);
-    if (!buf) return MF_ERR_MEMORY;
+    if (!buf) { describe(error,MF_ERR_MEMORY,NULL,"stream","Memoria insuficiente"); return MF_ERR_MEMORY; }
     size_t n=fread(buf,1,MAX_BYTES+1,stream);
-    if (ferror(stream)) { free(buf); return MF_ERR_IO; }
-    if (n>MAX_BYTES) { free(buf); return MF_ERR_DOMAIN; }
+    if (ferror(stream)) { free(buf); describe(error,MF_ERR_IO,NULL,"stream","Error de lectura"); return MF_ERR_IO; }
+    if (n>MAX_BYTES) { free(buf); describe(error,MF_ERR_DOMAIN,NULL,"stream","Archivo demasiado grande"); return MF_ERR_DOMAIN; }
     reader r={buf,buf+n,0,MF_ERR_EXPRESSION};
     node *root=parse(&r,0);
     space(&r);
-    mf_status st=root && r.p==r.end ? build(root,out) : r.error;
+    mf_status st;
+    if (root && r.p==r.end) st=build(root,out,error);
+    else {
+        st=r.error;
+        describe(error,st,NULL,"json","Sintaxis JSON invalida");
+        if (error) {
+            error->offset=(size_t)(r.p-buf); error->line=1; error->column=1;
+            for (size_t i=0;i<error->offset;++i) {
+                if (buf[i]=='\n') { ++error->line; error->column=1; }
+                else ++error->column;
+            }
+        }
+    }
+    if (st!=MF_OK && error && error->status==MF_OK)
+        describe(error,st,NULL,"model","Esquema o modelo invalido");
     destroy(root); free(buf); return st;
 }
+
+mf_status mf_import_json(FILE *stream,mf_model **out)
+{ return mf_import_json_ex(stream,out,NULL); }

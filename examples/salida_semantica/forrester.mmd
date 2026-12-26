@@ -1,0 +1,87 @@
+flowchart LR
+  classDef kind0 fill:#DBEAFE,stroke:#2563EB,color:#172554;
+  classDef kind1 fill:#FFEDD5,stroke:#C2410C,color:#172554;
+  classDef kind2 fill:#DCFCE7,stroke:#15803D,color:#172554;
+  classDef kind3 fill:#EDE9FE,stroke:#7C3AED,color:#172554;
+  classDef kind4 fill:#FEF3C7,stroke:#A16207,color:#172554;
+  classDef kind5 fill:#FCE7F3,stroke:#BE185D,color:#172554;
+  n0["Prol #91;Stock#93; · 6 · 10^9/L"]
+  class n0 kind0;
+  n1["T1 #91;Stock#93; · 6 · 10^9/L"]
+  class n1 kind0;
+  n2["T2 #91;Stock#93; · 6 · 10^9/L"]
+  class n2 kind0;
+  n3["T3 #91;Stock#93; · 6 · 10^9/L"]
+  class n3 kind0;
+  n4["Circ #91;Stock#93; · 6 · 10^9/L"]
+  class n4 kind0;
+  n5{{"ktr #91;Constante#93; · 0.727273 · 1/d"}}
+  class n5 kind3;
+  n6{{"kc #91;Constante#93; · 0.727273 · 1/d"}}
+  class n6 kind3;
+  n7{{"Cbasal #91;Constante#93; · 6 · 10^9/L"}}
+  class n7 kind3;
+  n8{{"Cfloor #91;Constante#93; · 1e-08 · 10^9/L"}}
+  class n8 kind3;
+  n9{{"Gamma #91;Constante#93; · 0.5 · 1"}}
+  class n9 kind3;
+  n10{{"Edrug #91;Constante#93; · 0 · 1"}}
+  class n10 kind3;
+  n11(["Feedback #91;Auxiliar#93; · 1 · 1"])
+  class n11 kind2;
+  n12{"Prod #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n12 kind1;
+  n13{"M1 #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n13 kind1;
+  n14{"M2 #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n14 kind1;
+  n15{"M3 #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n15 kind1;
+  n16{"Lib #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n16 kind1;
+  n17{"Elim #91;Flujo#93; · 4.36364 · 10^9/L/d"}
+  class n17 kind1;
+  b12_0(("Exterior"))
+  b12_0 --> n12
+  n12 --> n0
+  n0 --> n13
+  n13 --> n1
+  n1 --> n14
+  n14 --> n2
+  n2 --> n15
+  n15 --> n3
+  n3 --> n16
+  n16 --> n4
+  n4 --> n17
+  b17_1(("Exterior"))
+  n17 --> b17_1
+  n4 -.-> n11
+  n7 -.-> n11
+  n8 -.-> n11
+  n9 -.-> n11
+  n0 -.-> n12
+  n5 -.-> n12
+  n10 -.-> n12
+  n11 -.-> n12
+  n0 -.-> n13
+  n5 -.-> n13
+  n1 -.-> n14
+  n5 -.-> n14
+  n2 -.-> n15
+  n5 -.-> n15
+  n3 -.-> n16
+  n5 -.-> n16
+  n4 -.-> n17
+  n6 -.-> n17
+  legend0["Stock"]
+  class legend0 kind0;
+  legend1["Flujo"]
+  class legend1 kind1;
+  legend2["Auxiliar"]
+  class legend2 kind2;
+  legend3["Constante"]
+  class legend3 kind3;
+  legend4["Entrada"]
+  class legend4 kind4;
+  legend5["Retardo"]
+  class legend5 kind5;

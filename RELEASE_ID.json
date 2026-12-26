@@ -1,14 +1,15 @@
 {
   "project": "vMAR.ModelFSTC",
-  "software_version": "0.1.0",
-  "release_state": "validated-local-candidate",
-  "api_version": "0.1",
+  "software_version": "0.2.0",
+  "release_state": "candidate-local",
+  "api_version": "0.2",
   "abi_stability": "experimental-0.x",
-  "milestone": "H12",
-  "acceptance": "technical-local-pass-owner-approval-pending",
+  "milestone": "FSTC-02-H09",
+  "acceptance": "direct-linux-pass-owner-validation-pending",
   "publication": "manual-owner-controlled",
   "provider_requirements": {
     "vMAR": "0.2.0",
+    "vMAR.NumAlg": "1.3.0 optional spectral test",
     "vMAR.EQUDIF": "0.5.0 optional"
   }
 }

@@ -1,0 +1,200 @@
+{
+  "schema": "vmar.modelfstc.exchange/0.1",
+  "name": "Friberg cinco compartimentos con entrada temporal",
+  "entities": [
+    {
+      "id": "Prol",
+      "label": "Prol",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "stock",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "T1",
+      "label": "T1",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "stock",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "T2",
+      "label": "T2",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "stock",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "T3",
+      "label": "T3",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "stock",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "Circ",
+      "label": "Circ",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "stock",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "ktr",
+      "label": "ktr",
+      "unit": "1/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.7272727272727273
+    },
+    {
+      "id": "kc",
+      "label": "kc",
+      "unit": "1/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.7272727272727273
+    },
+    {
+      "id": "Cbasal",
+      "label": "Cbasal",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "constant",
+      "expression": null,
+      "initial": 6
+    },
+    {
+      "id": "Cfloor",
+      "label": "Cfloor",
+      "unit": "10^9/L",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "constant",
+      "expression": null,
+      "initial": 1e-08
+    },
+    {
+      "id": "Gamma",
+      "label": "Gamma",
+      "unit": "1",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.5
+    },
+    {
+      "id": "Edrug",
+      "label": "Edrug",
+      "unit": "1",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "input",
+      "expression": null,
+      "initial": null
+    },
+    {
+      "id": "Feedback",
+      "label": "Feedback",
+      "unit": "1",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "aux",
+      "expression": "pow(Cbasal / max(Circ, Cfloor), Gamma)",
+      "initial": null
+    },
+    {
+      "id": "Prod",
+      "label": "Prod",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "ktr * Prol * (1 - Edrug) * Feedback",
+      "initial": null,
+      "origin": null,
+      "destination": "Prol",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "M1",
+      "label": "M1",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "ktr * Prol",
+      "initial": null,
+      "origin": "Prol",
+      "destination": "T1",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "M2",
+      "label": "M2",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "ktr * T1",
+      "initial": null,
+      "origin": "T1",
+      "destination": "T2",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "M3",
+      "label": "M3",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "ktr * T2",
+      "initial": null,
+      "origin": "T2",
+      "destination": "T3",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "Lib",
+      "label": "Lib",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "ktr * T3",
+      "initial": null,
+      "origin": "T3",
+      "destination": "Circ",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "Elim",
+      "label": "Elim",
+      "unit": "10^9/L/d",
+      "source": "Referencia sintética basada en Friberg et al. (2002)",
+      "kind": "flow",
+      "expression": "kc * Circ",
+      "initial": null,
+      "origin": "Circ",
+      "destination": null,
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    }
+  ],
+  "hypotheses": [],
+  "causal_edges": null
+}

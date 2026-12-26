@@ -165,6 +165,7 @@ mf_status mf_add_causal_hypothesis(mf_model *m,const mf_causal_spec *s)
     m->links=p; m->links[m->link_count++]=l; clear_diag(m); return MF_OK;
 }
 static mf_status validate_expressions(const mf_model *m);
+static size_t invalid_expression_owner(const mf_model *m);
 static mf_status check(const mf_model *m)
 {
     if (!m || !m->count) return MF_ERR_ARGUMENT;
@@ -182,7 +183,24 @@ static mf_status check(const mf_model *m)
 mf_status mf_validate(mf_model *m)
 {
     mf_status s=check(m);
-    if (s!=MF_OK) return fail(m,s,"Revisar iniciales, referencias, expresiones y ciclos");
+    if (s!=MF_OK) {
+        fail(m,s,"Revisar iniciales, referencias, expresiones y ciclos");
+        for (size_t i=0;m && i<m->count;++i) {
+            const entity *e=&m->items[i];
+            if (((e->spec.kind==MF_STOCK || e->spec.kind==MF_CONSTANT || e->spec.kind==MF_DELAY) && !e->has_initial) ||
+                (e->spec.kind==MF_DELAY && !e->delay_configured) ||
+                (e->spec.kind==MF_FLOW && !e->bound) ||
+                ((e->spec.kind==MF_FLOW || e->spec.kind==MF_AUX || e->spec.kind==MF_DELAY) && !e->expression)) {
+                m->diagnostic.entity_id=e->spec.id; return s;
+            }
+        }
+        size_t i=invalid_expression_owner(m);
+        if (m && i<m->count) {
+            m->diagnostic.entity_id=m->items[i].spec.id;
+            m->diagnostic.message="Expresion invalida, referencia desconocida o ciclo";
+        }
+        return s;
+    }
     clear_diag(m); return MF_OK;
 }
 mf_status mf_compile(const mf_model *m,mf_compiled **out)
@@ -267,6 +285,14 @@ const char *mf_balance_flow_id(const mf_compiled *c,size_t n)
     const entity *e=nth_kind(c,MF_FLOW,n);
     return e ? e->spec.id : NULL;
 }
+mf_status mf_compiled_flow_ends(const mf_compiled *c,const char *id,
+    const char **origin,const char **destination)
+{
+    if (!c || !c->model || !id || !origin || !destination || origin==destination) return MF_ERR_ARGUMENT;
+    const entity *e=find(c->model,id);
+    if (!e || e->spec.kind!=MF_FLOW || !e->bound) return MF_ERR_REFERENCE;
+    *origin=e->origin; *destination=e->destination; return MF_OK;
+}
 static double coefficient(const entity *flow,const char *stock)
 {
     double value=0;
@@ -309,7 +335,7 @@ mf_status mf_balance_evaluate(const mf_compiled *c,const double *rates,
     free(tmp); return MF_OK;
 }
 
-/* Gramática: suma, producto, unarios, paréntesis, min y max binarios. */
+/* Gramática: aritmética y funciones matemáticas de aridad fija. */
 typedef struct {
     const mf_model *model;
     const double *input;
@@ -388,17 +414,43 @@ static double factor(parser *p,unsigned depth)
         if (*p->pos=='(') {
             int is_min=len==3 && strncmp(start,"min",3)==0;
             int is_max=len==3 && strncmp(start,"max",3)==0;
-            if (!is_min && !is_max) { set_error(c,MF_ERR_EXPRESSION); return 0; }
+            int is_pow=len==3 && strncmp(start,"pow",3)==0;
+            int is_exp=len==3 && strncmp(start,"exp",3)==0;
+            int is_log=len==3 && strncmp(start,"log",3)==0;
+            int is_sqrt=len==4 && strncmp(start,"sqrt",4)==0;
+            int binary=is_min || is_max || is_pow;
+            if (!binary && !is_exp && !is_log && !is_sqrt) {
+                set_error(c,MF_ERR_EXPRESSION); return 0;
+            }
             ++p->pos;
-            double a=expression(p,depth+1);
+            double a=expression(p,depth+1), b=0;
             skip_space(p);
-            if (*p->pos!=',') { set_error(c,MF_ERR_EXPRESSION); return 0; }
-            ++p->pos;
-            double b=expression(p,depth+1);
-            skip_space(p);
+            if (binary) {
+                if (*p->pos!=',') { set_error(c,MF_ERR_EXPRESSION); return 0; }
+                ++p->pos; b=expression(p,depth+1); skip_space(p);
+            }
             if (*p->pos!=')') { set_error(c,MF_ERR_EXPRESSION); return 0; }
             ++p->pos;
-            return is_min ? (a<b?a:b) : (a>b?a:b);
+            if (c->validate || c->status!=MF_OK) return 0;
+            double v=0;
+            if (is_min) v=a<b?a:b;
+            else if (is_max) v=a>b?a:b;
+            else if (is_pow) {
+                /* Potencia real. Se rechaza 0^0 y bases negativas con exponente no entero. */
+                if ((a==0 && b<=0) || (a<0 && trunc(b)!=b)) {
+                    set_error(c,MF_ERR_DOMAIN); return 0;
+                }
+                v=pow(a,b);
+            } else if (is_exp) v=exp(a);
+            else if (is_log) {
+                if (a<=0) { set_error(c,MF_ERR_DOMAIN); return 0; }
+                v=log(a);
+            } else {
+                if (a<0) { set_error(c,MF_ERR_DOMAIN); return 0; }
+                v=sqrt(a);
+            }
+            if (!isfinite(v)) set_error(c,MF_ERR_DOMAIN);
+            return v;
         }
         for (size_t i=0;i<c->model->count;++i) {
             const char *id=c->model->items[i].spec.id;
@@ -498,6 +550,24 @@ static mf_status validate_expressions(const mf_model *m)
     }
     status=ctx.status;
     free(state); free(result); return status;
+}
+static size_t invalid_expression_owner(const mf_model *m)
+{
+    if (!m || !m->count) return SIZE_MAX;
+    double *values=calloc(m->count,sizeof(*values));
+    unsigned char *state=calloc(m->count,1);
+    if (!values || !state) { free(values); free(state); return SIZE_MAX; }
+    eval_context ctx={m,NULL,values,state,MF_OK,1,0,NULL,0};
+    size_t i=0;
+    for (;i<m->count;++i) {
+        if (m->items[i].spec.kind==MF_DELAY && m->items[i].expression) {
+            parser p={m->items[i].expression,&ctx,i};
+            (void)expression(&p,0); skip_space(&p);
+            if (*p.pos) set_error(&ctx,MF_ERR_EXPRESSION);
+        } else (void)evaluate_entity(&ctx,i,0);
+        if (ctx.status!=MF_OK) break;
+    }
+    free(values); free(state); return i;
 }
 mf_status mf_evaluate(const mf_compiled *c,const double *values,size_t count,
                       double *output,size_t capacity)
@@ -786,6 +856,28 @@ mf_status mf_dynamic_initial(const mf_compiled *c,double *state,size_t capacity)
             for (size_t j=0;j<e->delay_stages;++j) state[k++]=e->initial;
     }
     return MF_OK;
+}
+mf_status mf_dynamic_values(const mf_compiled *c,const double *state,size_t ns,
+    const double *external,size_t ne,double *output,size_t capacity)
+{
+    size_t n=0,e=0,stocks=0,flows=0;
+    if (mf_dynamic_shape(c,&n,&e)!=MF_OK || n!=ns || e!=ne || capacity<ne ||
+        (ns && !state) || !external || !output || ne>SIZE_MAX/sizeof(double))
+        return MF_ERR_ARGUMENT;
+    if (mf_balance_shape(c,&stocks,&flows)!=MF_OK) return MF_ERR_ARGUMENT;
+    double *v=calloc(ne,sizeof(*v));
+    if (!v) return MF_ERR_MEMORY;
+    size_t stock=0,stage=stocks;
+    for (size_t i=0;i<ne;++i) {
+        const entity *item=&c->model->items[i];
+        if (item->spec.kind==MF_STOCK) v[i]=state[stock++];
+        else if (item->spec.kind==MF_INPUT) v[i]=external[i];
+        else if (item->spec.kind==MF_DELAY) {
+            v[i]=state[stage+item->delay_stages-1]; stage+=item->delay_stages;
+        }
+    }
+    mf_status status=mf_evaluate(c,v,ne,output,capacity);
+    free(v); return status;
 }
 mf_status mf_dynamic_field(const mf_compiled *c,const double *state,size_t state_count,
     const double *external,size_t entity_count,double *derivative,size_t capacity)
@@ -1117,7 +1209,7 @@ static int xmile_expression(const char *s)
         unsigned char c=(unsigned char)*s;
         if (!((c>='a' && c<='z') || (c>='A' && c<='Z') ||
               (c>='0' && c<='9') || c=='_' || c=='.' || c=='+' || c=='-' ||
-              c=='*' || c=='/' || c=='(' || c==')' || c==' ')) return 0;
+              c=='*' || c=='/' || c=='(' || c==')' || c==',' || c==' ')) return 0;
     }
     return 1;
 }

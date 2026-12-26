@@ -9,3 +9,7 @@ Requires CMake 3.21+, CTest, a C23/C2x compiler, Expat, Python 3 and R. The full
 Run source("validar_h12.R") from R in the source directory. The validator builds Release and sanitizer profiles, tests installed C and language consumers, audits the evidence and creates a separate local distribution. Normal R and Python interpreters are tested in Release only.
 
 See docs/CIERRE_H12.md and docs/API_ABI.en.md. The scientific bank uses synthetic cases and analytical references. Empirical validation and full XMILE interoperability remain open. The owner controls publication and licensing.
+
+## 0.2.0 candidate
+
+Adds real-valued mathematical functions, contextual import diagnostics, entity lookup, vMAR integration and semantic DOT/Mermaid export. See docs/PLAN_FSTC_02.md, docs/CONTRATO_FSTC_02.md and docs/VALIDACION_FSTC_02.md. The owner controls release approval and publication.

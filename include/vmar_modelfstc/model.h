@@ -7,7 +7,7 @@
 extern "C" {
 #endif
 
-/* Borrador H01. Declaraciones propuestas, sin implementación ni ABI estable. */
+/* API experimental 0.x. */
 typedef struct mf_model mf_model;
 typedef struct mf_compiled mf_compiled;
 
@@ -63,6 +63,13 @@ typedef struct {
     const char *message;
 } mf_diagnostic;
 
+/* Diagnóstico por valor. Línea/columna empiezan en 1; 0 indica desconocido.
+   Los textos se truncan al tamaño de los campos, siempre terminados en NUL. */
+typedef struct {
+    mf_status status;
+    size_t line, column, offset;
+    char entity_id[128], field[64], message[256];
+} mf_error_info;
 /* Copia las especificaciones. Los punteros devueltos por consultas son prestados. */
 mf_status mf_model_create(const char *name, mf_model **out);
 void mf_model_destroy(mf_model *model);
@@ -83,6 +90,9 @@ const mf_entity_spec *mf_compiled_entity_at(const mf_compiled *compiled, size_t 
 mf_status mf_balance_shape(const mf_compiled *compiled, size_t *stocks, size_t *flows);
 const char *mf_balance_stock_id(const mf_compiled *compiled, size_t index);
 const char *mf_balance_flow_id(const mf_compiled *compiled, size_t index);
+/* Extremos prestados del flujo. NULL representa la frontera externa. */
+mf_status mf_compiled_flow_ends(const mf_compiled *compiled, const char *id,
+    const char **origin, const char **destination);
 /* Matriz en orden de filas, y tasas de nivel. No modifica la salida ante error. */
 mf_status mf_balance_incidence(const mf_compiled *compiled, double *matrix, size_t capacity);
 mf_status mf_balance_evaluate(const mf_compiled *compiled, const double *rates,
