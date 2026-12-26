@@ -1,6 +1,7 @@
 #ifndef VMAR_MODELFSTC_ADAPTER_H
 #define VMAR_MODELFSTC_ADAPTER_H
 #include "vmar_modelfstc/delay.h"
+#include "vmar_modelfstc/events.h"
 #include <vmar/vmar.h>
 
 #ifdef __cplusplus
@@ -24,6 +25,12 @@ mf_status mf_vmar_step(mf_vmar_context *context, vmar_integrator method,
 mf_status mf_vmar_integrate(mf_vmar_context *context, vmar_integrator method,
     double t0, double step, size_t steps, const double *initial, size_t states,
     double *trajectory, size_t capacity, size_t *written);
+/* Integra con cortes en eventos. external es opcional y aporta entradas
+   basales; sin callback las entradas basales valen cero. */
+mf_status mf_vmar_integrate_events(const mf_compiled *model,vmar_integrator method,
+    mf_external_fn external,void *user,const double *times,size_t samples,
+    const double *initial,size_t states,const mf_event *events,size_t event_count,
+    double *trajectory,size_t capacity,size_t *written);
 #ifdef __cplusplus
 }
 #endif

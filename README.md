@@ -23,3 +23,80 @@ El banco científico usa casos sintéticos con referencias analíticas. La valid
 Funciones matemáticas reales, diagnóstico de apertura, consulta por ID, integración mediante vMAR y exportación visual semántica DOT/Mermaid. El caso sintético de Friberg se encuentra en cases/scientific/friberg_5.json.
 
 Consultar docs/PLAN_FSTC_02.md, docs/CONTRATO_FSTC_02.md y docs/VALIDACION_FSTC_02.md. Los ejemplos visuales están en examples/salida_semantica. La aprobación de la versión y su publicación permanecen bajo control del propietario.
+
+## Desarrollo 0.3.0 · H00 y H01
+
+Esta entrega incorpora exportación HTML interactiva desde C y Python.
+Consulte docs/PLAN_FSTC_03.md para el alcance y los hitos pendientes.
+
+Configure CMake y compile con `-DMF_WITH_VMAR=ON -DMF_WITH_PYTHON=ON`
+si dispone de vMAR 0.2.0 instalado. Configure MODELFSTC_LIBRARY con la
+ruta de la biblioteca compartida y PYTHONPATH con bindings/python.
+Ejecute `python3 examples/viewer_demo.py visor.html`.
+
+En RStudio, desde la raíz, ejecute `source("validar_fstc03.R")`.
+Este script valida mediante CMake y CTest desde R. Las pruebas del binding
+R y de proveedores opcionales requieren su configuración específica.
+
+## Desarrollo 0.3.0 · H02
+
+El perfil JSON de familias indexadas y la API C se documentan en
+docs/PLAN_FSTC_03_H02.md. El validador de esta entrega es
+`validar_fstc03_h02.R`.
+H02 requiere verificación en macOS. H03–H08 permanecen pendientes.
+
+
+## H03 · Metadatos y balances por familia
+
+La importación del perfil de familias conserva base, dimensiones, etiquetas,
+índices desde cero y ordinal en el modelo compilado. Consulte
+`mf_compiled_family_at` y `mf_family_balance` en `family.h`.
+El balance devuelve derivadas de stocks en orden de declaración. Los caudales
+se suministran en el orden global de `mf_balance_flow_id`.
+Las cadenas de consulta son prestadas hasta destruir el modelo compilado.
+
+El intercambio JSON escalar existente y el visor conservan su formato.
+La exportación JSON escalar aún no preserva los metadatos de familia.
+H03 validado en macOS según las salidas Release y SAN del propietario.
+Ejecute `validar_fstc03_h03.R` desde la raíz.
+
+
+## H04 · Eventos discretos programados
+
+`events.h` define eventos de asignación o incremento de stocks y cambio
+persistente de entradas. Las muestras en el instante del evento contienen
+el estado posterior. Los empates se procesan en el orden declarado.
+El adaptador vMAR divide los pasos en los instantes programados.
+Python ofrece `Model.integrate_events(times, events)` con vMAR habilitado.
+
+Ejecute `validar_fstc03_h04.R` en la raíz. H04 validado en macOS según las salidas del propietario.
+Consulte `docs/FSTC03_H04.md` para el alcance y los límites.
+
+## H05 · Retardo fijo de transporte
+
+`pipeline.h` implementa historia escalar con prehistoria constante e
+interpolación lineal. Con vMAR habilitado, `pipeline_vmar.h` integra un
+canal de transporte hacia una entrada del modelo. Python expone
+`Model.integrate_pipeline`. Consulte `docs/FSTC03_H05.md`.
+
+Ejecute `validar_fstc03_h05.R` desde la raíz. H05 validado en macOS según las salidas del propietario.
+
+## H06 · Intercambio XMILE
+
+La API `mf_import_xmile_ex` y `mf_export_xmile_ex` permiten intercambiar
+configuración temporal Euler/RK4 junto al modelo XMILE compatible.
+Se admite lectura de dt recíproco. Consulte `docs/FSTC03_H06.md`.
+
+Ejecute `validar_fstc03_h06.R` desde la raíz. H06 validado en macOS según las salidas del propietario.
+
+## H07 · Casos científicos y procedencia
+
+Casos ilustrativos de cadena de frescos y balance de volúmenes renales en
+`cases/h07`. La procedencia y los límites figuran en `procedencia.json` y
+`docs/FSTC03_H07.md`. La cadena incluye prueba analítica de cinco etapas
+con vMAR. Ejecute `validar_fstc03_h07.R` desde la raíz.
+Validación macOS pendiente.
+
+## H08 · Cierre candidato
+
+Consultar docs/FSTC03_H08.md y validar con validar_fstc03_h08.R.

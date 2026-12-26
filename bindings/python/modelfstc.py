@@ -18,6 +18,9 @@ class Entity(C.Structure):
     _fields_ = [("id", C.c_char_p), ("label", C.c_char_p), ("unit_id", C.c_char_p),
                 ("source", C.c_char_p), ("kind", I)]
 
+class Event(C.Structure):
+    _fields_ = [("time", D), ("kind", I), ("id", C.c_char_p), ("value", D)]
+
 class VisualOptions(C.Structure):
     _fields_ = [(x, I) for x in ("show_values", "show_units", "show_signs",
                                  "show_legend", "compact")]
@@ -179,6 +182,93 @@ class Model:
         finally:
             L.mf_vmar_context_destroy(ctx)
 
+    def integrate_pipeline(self, times, source, input_id, tau, past, max_step,
+                           method="rk4", initial=None):
+        """Retardo fijo de un canal. Requiere vMAR. La historia se interpola linealmente."""
+        self._live()
+        L = self._lib
+        if not hasattr(L, "mf_vmar_pipeline"):
+            raise RuntimeError("Recompile con MF_WITH_VMAR=ON")
+        times = list(times)
+        if not times:
+            raise ValueError("Se requiere al menos un tiempo")
+        method_id = {"euler": 1, "rk4": 2}[method.lower()]
+        L.mf_vmar_pipeline.argtypes = [P, I, C.c_char_p, C.c_char_p, D, D, D,
+            External, P, PD, Z, PD, Z, PD, Z, PZ]
+        L.mf_vmar_pipeline.restype = I
+        state = self.initial() if initial is None else initial
+        if len(state) != self.states:
+            raise ValueError("Dimensión de estado incorrecta")
+        errors = []
+        @External
+        def external(t, values, count, _):
+            try:
+                u = self._external(t)
+                for i in range(count):
+                    values[i] = u[i]
+                return 0
+            except Exception as exc:
+                errors.append(exc)
+                return 1
+        ts = (D * len(times))(*times)
+        x = (D * self.states)(*state)
+        out = (D * (len(times) * self.states))()
+        written = Z()
+        status = L.mf_vmar_pipeline(self._compiled, method_id, source.encode(),
+            input_id.encode(), tau, past, max_step, external, None, ts, len(times),
+            x, self.states, out, len(out), C.byref(written))
+        if errors:
+            raise RuntimeError("Falló la entrada temporal") from errors[0]
+        self._check(status)
+        return [(times[j], list(out[j*self.states:(j+1)*self.states]))
+                for j in range(written.value)]
+
+    def integrate_events(self, times, events, method="rk4", initial=None):
+        """Eventos ordenados con claves time, kind, id, value.
+        kind admite stock_set, stock_add e input_set. Las muestras son posteriores
+        a los eventos del mismo instante. Requiere integración vMAR.
+        """
+        self._live()
+        L = self._lib
+        if not hasattr(L, "mf_vmar_integrate_events"):
+            raise RuntimeError("Recompile con MF_WITH_VMAR=ON")
+        times, events = list(times), list(events)
+        if not times:
+            raise ValueError("Se requiere al menos un tiempo")
+        kinds = {"stock_set": 0, "stock_add": 1, "input_set": 2}
+        ev = (Event * len(events))(*(Event(float(e["time"]), kinds[e["kind"]],
+                  e["id"].encode("utf-8"), float(e["value"])) for e in events))
+        state = self.initial() if initial is None else initial
+        if len(state) != self.states:
+            raise ValueError("Dimensión de estado incorrecta")
+        method_id = {"euler": 1, "rk4": 2}[method.lower()]
+        L.mf_vmar_integrate_events.argtypes = [P, I, External, P, PD, Z, PD, Z,
+                                              C.POINTER(Event), Z, PD, Z, PZ]
+        L.mf_vmar_integrate_events.restype = I
+        errors = []
+        @External
+        def external(t, values, count, _):
+            try:
+                u = self._external(t)
+                for i in range(count):
+                    values[i] = u[i]
+                return 0
+            except Exception as exc:
+                errors.append(exc)
+                return 1
+        ts = (D * len(times))(*times)
+        x = (D * self.states)(*state)
+        out = (D * (len(times) * self.states))()
+        written = Z()
+        status = L.mf_vmar_integrate_events(self._compiled, method_id, external, None,
+                  ts, len(times), x, self.states, ev, len(events), out, len(out),
+                  C.byref(written))
+        if errors:
+            raise RuntimeError("Falló la entrada temporal") from errors[0]
+        self._check(status)
+        return [(times[j], list(out[j*self.states:(j+1)*self.states]))
+                for j in range(written.value)]
+
     def visual(self, path, kind="forrester", format="dot", state=None, time=0.,
                inputs=None, show_values=True, compact=False, legend=True):
         self._live()
@@ -242,3 +332,35 @@ class Model:
 
     def __exit__(self, *_):
         self.close()
+
+    def export_viewer(self, path, trajectories, inputs=None):
+        """Exporta escenarios {nombre: [(tiempo, estado), ...]} con entradas por escenario.
+        Las trayectorias deben pertenecer a esta sesión y usar sus parámetros.
+        """
+        self._live()
+        if not trajectories:
+            raise ValueError("Se requiere al menos un escenario")
+        class Series(C.Structure):
+            _fields_ = [("name", C.c_char_p), ("times", PD), ("values", PD),
+                        ("rows", Z), ("entities", Z)]
+        buffers, records = [], []
+        for name, trajectory in trajectories.items():
+            rows = list(trajectory)
+            if not rows:
+                raise ValueError("La trayectoria está vacía")
+            times = (D * len(rows))(*(float(t) for t, _ in rows))
+            flat = []
+            for t, state in rows:
+                flat.extend(self.values(state=state, time=t,
+                    inputs=(inputs or {}).get(name)))
+            values = (D * len(flat))(*flat)
+            label = str(name).encode("utf8")
+            if b"\0" in label:
+                raise ValueError("Nombre con NUL")
+            buffers.append((label, times, values))
+            records.append(Series(label, times, values, len(rows), self.entities))
+        arr = (Series * len(records))(*records)
+        fn = self._lib.mf_viewer_write_path
+        fn.argtypes, fn.restype = [P, C.POINTER(Series), Z, C.c_char_p], I
+        self._check(fn(self._compiled, arr, len(records), os.fsencode(path)))
+        return Path(path)

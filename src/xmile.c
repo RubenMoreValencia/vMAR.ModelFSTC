@@ -1,5 +1,6 @@
 #include "vmar_modelfstc/xmile.h"
 #include <expat.h>
+#include <ctype.h>
 #include <locale.h>
 #include <math.h>
 #include <stdlib.h>
@@ -23,8 +24,12 @@ typedef struct {
     int stack[8], failed, root_seen, model_seen, vars_seen;
     char *name;
     char text[TEXTMAX];
+    mf_xmile_sim_specs specs;
+    unsigned spec_fields;
+    int reciprocal, header_seen;
 } context;
-enum { ROOT=1, MODEL, VARS, STOCK, FLOW, AUX, EQ, UNIT, IN, OUT };
+enum { ROOT=1, MODEL, VARS, STOCK, FLOW, AUX, EQ, UNIT, IN, OUT,
+       SIM, START, STOP, DT, HEADER, HEADER_TEXT };
 static char *dupstr(const char *s)
 {
     size_t n=strlen(s)+1;
@@ -55,6 +60,32 @@ static void XMLCALL start(void *data,const XML_Char *name,const XML_Char **a)
         const char *v=attribute(a,"version");
         if (!attrs(a,"version") || !v || strcmp(v,"1.0")) { stop(c); return; }
         c->root_seen=1; k=ROOT;
+    } else if (parent==ROOT && !strcmp(tag,"header") && !c->header_seen && !c->model_seen) {
+        if (!attrs(a,NULL)) { stop(c); return; }
+        c->header_seen=1;k=HEADER;
+    } else if (parent==HEADER && (!strcmp(tag,"name") || !strcmp(tag,"vendor") ||
+               !strcmp(tag,"product") || !strcmp(tag,"uuid"))) {
+        if (strcmp(tag,"product") && !attrs(a,NULL)) { stop(c); return; }
+        k=HEADER_TEXT;
+    } else if (parent==ROOT && !strcmp(tag,"sim_specs") && !c->specs.present && !c->model_seen) {
+        const char *method=attribute(a,"method"),*unit=attribute(a,"time_units");
+        for (const XML_Char **p=a;*p;p+=2)
+            if (strcmp(p[0],"method") && strcmp(p[0],"time_units")) { stop(c);return; }
+        if (!method || !unit || (strcmp(method,"Euler") && strcmp(method,"RK4")) ||
+            !*unit || strlen(unit)>=sizeof c->specs.time_units) { stop(c);return; }
+        strcpy(c->specs.method,method);strcpy(c->specs.time_units,unit);
+        c->specs.present=1;k=SIM;
+    } else if (parent==SIM && (!strcmp(tag,"start") || !strcmp(tag,"stop") || !strcmp(tag,"dt"))) {
+        k=!strcmp(tag,"start")?START:!strcmp(tag,"stop")?STOP:DT;
+        if (c->spec_fields & (1u<<k)) { stop(c);return; }
+        if (k==DT && *a) {
+            const char *r=attribute(a,"reciprocal");
+            if (!attrs(a,"reciprocal") || !r || (strcmp(r,"true") && strcmp(r,"false"))) {
+                stop(c);return;
+            }
+            c->reciprocal=!strcmp(r,"true");
+        } else if (!attrs(a,NULL)) { stop(c);return; }
+        c->spec_fields|=1u<<k;
     } else if (parent==ROOT && !strcmp(tag,"model") && !c->model_seen) {
         const char *v=attribute(a,"name");
         if (!attrs(a,"name") || !v || !*v || !(c->name=dupstr(v))) { stop(c); return; }
@@ -83,19 +114,37 @@ static void XMLCALL chars(void *data,const XML_Char *s,int len)
 {
     context *c=data;
     int k=c->depth?c->stack[c->depth-1]:0;
-    if (k==EQ || k==UNIT || k==IN || k==OUT) {
+    if (k==EQ || k==UNIT || k==IN || k==OUT || k==START || k==STOP || k==DT || k==HEADER_TEXT) {
         if (len<0 || (size_t)len>=TEXTMAX-c->used || memchr(s,0,(size_t)len)) { stop(c); return; }
         memcpy(c->text+c->used,s,(size_t)len); c->used+=(size_t)len; c->text[c->used]=0;
     } else for (int i=0;i<len;++i)
         if (s[i]!=' ' && s[i]!='\n' && s[i]!='\r' && s[i]!='\t') { stop(c); return; }
 }
+static int numeric(const char *s,double *x);
 static void XMLCALL end(void *data,const XML_Char *name)
 {
     (void)name;
     context *c=data;
     if (!c->depth) { stop(c); return; }
     int k=c->stack[--c->depth];
+    if (k==START || k==STOP || k==DT) {
+        double v=0;
+        if (!numeric(c->text,&v)) { stop(c);return; }
+        if (k==START) c->specs.start=v;
+        if (k==STOP) c->specs.stop=v;
+        if (k==DT) {
+            if (v<=0) { stop(c);return; }
+            c->specs.dt=c->reciprocal?1./v:v;
+            if (!isfinite(c->specs.dt) || c->specs.dt<=0) { stop(c);return; }
+        }
+        return;
+    }
     if (k==EQ || k==UNIT || k==IN || k==OUT) {
+        size_t first=0;
+        while (first<c->used && isspace((unsigned char)c->text[first])) ++first;
+        while (c->used>first && isspace((unsigned char)c->text[c->used-1])) --c->used;
+        c->text[c->used]=0;
+        if (first) { memmove(c->text,c->text+first,c->used-first+1);c->used-=first; }
         item *it=&c->items[c->count-1];
         if (!c->used) { stop(c); return; }
         char *v=dupstr(c->text);
@@ -134,12 +183,17 @@ static int numeric(const char *s,double *x)
     }
     buf[j]=0; char *endp=NULL;
     double v=strtod(buf,&endp);
-    int ok=endp!=buf && *endp==0 && isfinite(v);
+    int consumed=endp!=buf;
+    while (*endp && isspace((unsigned char)*endp)) ++endp;
+    int ok=consumed && *endp==0 && isfinite(v);
     free(buf); if (ok) *x=v; return ok;
 }
 static mf_status construct(context *c,mf_model **out)
 {
     if (!c->root_seen || !c->model_seen || !c->vars_seen || !c->count) return MF_ERR_EXPRESSION;
+    if (c->specs.present &&
+        (c->spec_fields!=((1u<<START)|(1u<<STOP)|(1u<<DT)) || c->specs.stop<=c->specs.start))
+        return MF_ERR_EXPRESSION;
     mf_model *m=NULL;
     mf_status st=mf_model_create(c->name,&m);
     if (st!=MF_OK) return st;
@@ -189,6 +243,11 @@ done:
 }
 mf_status mf_import_xmile(FILE *stream,mf_model **out)
 {
+    return mf_import_xmile_ex(stream,out,NULL);
+}
+mf_status mf_import_xmile_ex(FILE *stream,mf_model **out,mf_xmile_sim_specs *specs)
+{
+    if (specs) memset(specs,0,sizeof(*specs));
     if (!out) return MF_ERR_ARGUMENT;
     *out=NULL;
     if (!stream) return MF_ERR_ARGUMENT;
@@ -219,5 +278,6 @@ mf_status mf_import_xmile(FILE *stream,mf_model **out)
         for (size_t j=0;j<it->no;++j) free(it->out[j]);
         free(it->in); free(it->out);
     }
+    if (st==MF_OK && specs) *specs=c->specs;
     free(c->name); free(c); free(buf); return st;
 }

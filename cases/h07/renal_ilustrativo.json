@@ -1,0 +1,85 @@
+{
+  "schema": "vmar.modelfstc.exchange/0.1",
+  "name": "renal_ilustrativo",
+  "entities": [
+    {
+      "id": "VolumenA",
+      "label": "VolumenA",
+      "unit": "mL",
+      "source": "Adaptacion sintetica H07",
+      "kind": "stock",
+      "expression": null,
+      "initial": 10
+    },
+    {
+      "id": "VolumenB",
+      "label": "VolumenB",
+      "unit": "mL",
+      "source": "Adaptacion sintetica H07",
+      "kind": "stock",
+      "expression": null,
+      "initial": 10
+    },
+    {
+      "id": "Aporte",
+      "label": "Aporte",
+      "unit": "mL/d",
+      "source": "Adaptacion sintetica H07",
+      "kind": "flow",
+      "expression": "U",
+      "initial": null,
+      "origin": null,
+      "destination": "VolumenA",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "Transferencia",
+      "label": "Transferencia",
+      "unit": "mL/d",
+      "source": "Adaptacion sintetica H07",
+      "kind": "flow",
+      "expression": "K * VolumenA",
+      "initial": null,
+      "origin": "VolumenA",
+      "destination": "VolumenB",
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "Salida",
+      "label": "Salida",
+      "unit": "mL/d",
+      "source": "Adaptacion sintetica H07",
+      "kind": "flow",
+      "expression": "K * VolumenB",
+      "initial": null,
+      "origin": "VolumenB",
+      "destination": null,
+      "signed": false,
+      "origin_factor": 1,
+      "destination_factor": 1
+    },
+    {
+      "id": "K",
+      "label": "K",
+      "unit": "1/d",
+      "source": "Adaptacion sintetica H07",
+      "kind": "constant",
+      "expression": null,
+      "initial": 0.5
+    },
+    {
+      "id": "U",
+      "label": "U",
+      "unit": "mL/d",
+      "source": "Adaptacion sintetica H07",
+      "kind": "input",
+      "expression": null,
+      "initial": null
+    }
+  ],
+  "causal_edges": null
+}

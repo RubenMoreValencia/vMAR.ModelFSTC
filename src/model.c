@@ -1,4 +1,5 @@
 #include "vmar_modelfstc/model.h"
+#include "vmar_modelfstc/family.h"
 #include "vmar_modelfstc/causal.h"
 #include "vmar_modelfstc/delay.h"
 #include "vmar_modelfstc/export.h"
@@ -23,6 +24,7 @@ typedef struct {
     double delay_tau;
     size_t delay_stages;
     int delay_configured;
+    mf_family_member family;
 } entity;
 
 struct mf_model {
@@ -66,6 +68,10 @@ static void free_entity(entity *e)
     free((void *)e->spec.id); free((void *)e->spec.label);
     free((void *)e->spec.unit_id); free((void *)e->spec.source);
     free(e->expression); free(e->origin); free(e->destination);
+    free((void *)e->family.base);
+    for (size_t d=0;d<e->family.rank;++d) {
+        free((void *)e->family.dimension[d]); free((void *)e->family.label[d]);
+    }
 }
 static void free_link(mf_causal_spec *l)
 {
@@ -107,6 +113,45 @@ mf_status mf_add_entity(mf_model *m, const mf_entity_spec *s)
     entity *p = realloc(m->items,(m->count+1)*sizeof(*p));
     if (!p) { free_entity(&e); return fail(m,MF_ERR_MEMORY,"Memoria insuficiente"); }
     m->items=p; m->items[m->count++]=e; clear_diag(m); return MF_OK;
+}
+mf_status mf_set_family_member(mf_model *m,const char *id,const char *base,
+    const mf_dimension *dims,const size_t *indices,size_t rank,size_t ordinal)
+{
+    entity *e=find(m,id);
+    if (!e) return fail(m,MF_ERR_REFERENCE,"Entidad inexistente");
+    if (!valid_id(base) || !dims || !indices || !rank || rank>MF_FAMILY_MAX_RANK)
+        return fail(m,MF_ERR_ARGUMENT,"Familia invalida");
+    if (e->family.rank) return fail(m,MF_ERR_DUPLICATE,"Familia ya asignada");
+    mf_family_member f={0};
+    f.base=copy_string(base); f.ordinal=ordinal;
+    if (!f.base) return fail(m,MF_ERR_MEMORY,"Memoria insuficiente");
+    for (size_t d=0;d<rank;++d) {
+        if (!valid_id(dims[d].name) || !dims[d].labels ||
+            indices[d]>=dims[d].count || !valid_id(dims[d].labels[indices[d]])) {
+            free((void *)f.base);
+            for (size_t j=0;j<f.rank;++j) {
+                free((void *)f.dimension[j]); free((void *)f.label[j]);
+            }
+            return fail(m,MF_ERR_ARGUMENT,"Indice de familia invalido");
+        }
+        f.dimension[d]=copy_string(dims[d].name);
+        f.label[d]=copy_string(dims[d].labels[indices[d]]);
+        f.index[d]=indices[d]; ++f.rank;
+        if (!f.dimension[d] || !f.label[d]) {
+            free((void *)f.base);
+            for (size_t j=0;j<f.rank;++j) {
+                free((void *)f.dimension[j]); free((void *)f.label[j]);
+            }
+            return fail(m,MF_ERR_MEMORY,"Memoria insuficiente");
+        }
+    }
+    e->family=f; clear_diag(m); return MF_OK;
+}
+mf_status mf_compiled_family_at(const mf_compiled *c,size_t i,mf_family_member *out)
+{
+    if (!c || !out) return MF_ERR_ARGUMENT;
+    if (i>=c->model->count || !c->model->items[i].family.rank) return MF_ERR_REFERENCE;
+    *out=c->model->items[i].family; return MF_OK;
 }
 mf_status mf_set_expression(mf_model *m,const char *id,const char *expression)
 {
@@ -217,6 +262,21 @@ mf_status mf_compile(const mf_model *m,mf_compiled **out)
         s=mf_add_entity(copy,&e->spec);
         if (s==MF_OK && e->expression) s=mf_set_expression(copy,e->spec.id,e->expression);
         if (s==MF_OK && e->has_initial) s=mf_set_initial(copy,e->spec.id,e->initial);
+        if (s==MF_OK && e->family.rank) {
+            const mf_family_member *f=&e->family;
+            mf_dimension dims[MF_FAMILY_MAX_RANK];
+            const char *labels[MF_FAMILY_MAX_RANK][1];
+            size_t indices[MF_FAMILY_MAX_RANK]={0};
+            for (size_t d=0;d<f->rank;++d) {
+                labels[d][0]=f->label[d];
+                dims[d]=(mf_dimension){f->dimension[d],labels[d],1};
+            }
+            s=mf_set_family_member(copy,e->spec.id,f->base,dims,indices,f->rank,f->ordinal);
+            if (s==MF_OK) {
+                entity *dest=find(copy,e->spec.id);
+                for (size_t d=0;d<f->rank;++d) dest->family.index[d]=f->index[d];
+            }
+        }
         if (s==MF_OK && e->delay_configured) {
             entity *d=find(copy,e->spec.id);
             d->delay_tau=e->delay_tau; d->delay_stages=e->delay_stages;
@@ -1215,8 +1275,21 @@ static int xmile_expression(const char *s)
 }
 mf_status mf_export_xmile(const mf_compiled *c,FILE *f,int *metadata_loss)
 {
+    return mf_export_xmile_ex(c,f,NULL,metadata_loss);
+}
+mf_status mf_export_xmile_ex(const mf_compiled *c,FILE *f,
+    const mf_xmile_sim_specs *specs,int *metadata_loss)
+{
     if (metadata_loss) *metadata_loss=0;
     if (!c || !c->model || !f || !metadata_loss) return MF_ERR_ARGUMENT;
+    if (specs && specs->present &&
+        (!isfinite(specs->start) || !isfinite(specs->stop) || !isfinite(specs->dt) ||
+         specs->stop<=specs->start || specs->dt<=0 ||
+         !memchr(specs->method,0,sizeof specs->method) ||
+         !memchr(specs->time_units,0,sizeof specs->time_units) ||
+         (strcmp(specs->method,"Euler") && strcmp(specs->method,"RK4")) ||
+         !*specs->time_units || !xml_safe(specs->time_units) ||
+         strpbrk(specs->time_units,"\n\r\t"))) return MF_ERR_ARGUMENT;
     const mf_model *m=c->model;
     if (m->link_count || !xml_safe(m->name) || strpbrk(m->name,"\n\r\t")) return MF_ERR_UNSUPPORTED;
     int loss=0;
@@ -1234,7 +1307,16 @@ mf_status mf_export_xmile(const mf_compiled *c,FILE *f,int *metadata_loss)
             strspn(e->expression,"0123456789.eE+- ")==strlen(e->expression))
             return MF_ERR_UNSUPPORTED;
     }
-    fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xmile xmlns=\"http://docs.oasis-open.org/xmile/ns/XMILE/v1.0\" version=\"1.0\"><model name=\"",f);
+    fputs("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xmile xmlns=\"http://docs.oasis-open.org/xmile/ns/XMILE/v1.0\" version=\"1.0\">",f);
+    if (specs && specs->present) {
+        fputs("<sim_specs method=\"",f); xml_text(f,specs->method);
+        fputs("\" time_units=\"",f); xml_text(f,specs->time_units);
+        fputs("\"><start>",f); json_number(f,specs->start);
+        fputs("</start><stop>",f); json_number(f,specs->stop);
+        fputs("</stop><dt>",f); json_number(f,specs->dt);
+        fputs("</dt></sim_specs>",f);
+    }
+    fputs("<model name=\"",f);
     xml_text(f,m->name); fputs("\"><variables>",f);
     for (size_t i=0;i<m->count;++i) {
         const entity *e=&m->items[i];
@@ -1258,4 +1340,39 @@ mf_status mf_export_xmile(const mf_compiled *c,FILE *f,int *metadata_loss)
     fputs("</variables></model></xmile>\n",f);
     *metadata_loss=loss;
     return finish_export(f);
+}
+
+mf_status mf_family_balance(const mf_compiled *c,const char *base,
+    const double *rates,size_t nr,double *out,size_t capacity,size_t *written)
+{
+    if (!c || !base || !written || (!out && capacity)) return MF_ERR_ARGUMENT;
+    size_t ns=0,nf=0;
+    mf_status st=mf_balance_shape(c,&ns,&nf);
+    if (st!=MF_OK) return st;
+    if (nr!=nf || (nf && !rates)) return MF_ERR_ARGUMENT;
+    size_t n=0;
+    for (size_t i=0;i<c->model->count;++i) {
+        const entity *e=&c->model->items[i];
+        if (e->family.rank && !strcmp(e->family.base,base)) {
+            if (e->spec.kind!=MF_STOCK) return MF_ERR_ARGUMENT;
+            ++n;
+        }
+    }
+    if (!n) return MF_ERR_REFERENCE;
+    *written=n;
+    if (!out) return MF_OK;
+    if (capacity<n) return MF_ERR_ARGUMENT;
+    double *dx=malloc(ns*sizeof(*dx)), *tmp=malloc(n*sizeof(*tmp));
+    if (!dx || !tmp) { free(dx); free(tmp); return MF_ERR_MEMORY; }
+    st=mf_balance_evaluate(c,rates,nr,dx,ns);
+    if (st==MF_OK) {
+        size_t j=0;
+        for (size_t i=0;i<ns;++i) {
+            entity *e=find(c->model,mf_balance_stock_id(c,i));
+            if (e && e->family.rank && !strcmp(e->family.base,base)) tmp[j++]=dx[i];
+        }
+        if (j!=n) st=MF_ERR_REFERENCE;
+        else memcpy(out,tmp,n*sizeof(*out));
+    }
+    free(dx); free(tmp); return st;
 }

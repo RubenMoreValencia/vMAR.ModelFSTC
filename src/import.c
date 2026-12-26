@@ -1,4 +1,5 @@
 #include "vmar_modelfstc/import.h"
+#include "vmar_modelfstc/family.h"
 #include "vmar_modelfstc/delay.h"
 #include "vmar_modelfstc/causal.h"
 #include <ctype.h>
@@ -223,8 +224,133 @@ static void describe(mf_error_info *e,mf_status status,const char *id,const char
     snprintf(e->field,sizeof(e->field),"%s",field?field:"");
     snprintf(e->message,sizeof(e->message),"%s",message?message:"");
 }
+/* Perfil H02. Todas las familias comparten las dimensiones declaradas. */
+typedef struct {
+    mf_model *model;
+    const node *entity;
+    mf_kind kind;
+    int phase;
+    const char *base;
+    const mf_dimension *dims;
+} family_context;
+
+static mf_status family_end(const char *raw,const char *suffix,char *out,const char **result)
+{
+    *result=NULL;
+    if (!raw) return MF_OK;
+    size_t n=strlen(raw);
+    if (raw[0]=='{' && n>2 && raw[n-1]=='}') {
+        if (n-2+strlen(suffix)>=MF_FAMILY_ID_CAPACITY) return MF_ERR_ARGUMENT;
+        memcpy(out,raw+1,n-2);out[n-2]=0;strcat(out,suffix);
+    } else {
+        if (strchr(raw,'{') || strchr(raw,'}')) return MF_ERR_EXPRESSION;
+        if (n>=MF_FAMILY_ID_CAPACITY) return MF_ERR_ARGUMENT;
+        strcpy(out,raw);
+    }
+    *result=out;return MF_OK;
+}
+
+static mf_status family_emit(const char *id,const char *expr,const size_t *ix,
+    size_t rank,size_t ordinal,void *user)
+{
+
+    family_context *c=user;
+    const node *e=c->entity;
+    if (!c->phase) {
+        mf_entity_spec spec={id,STR(e,"label"),STR(e,"unit"),"familia H02",c->kind};
+        mf_status st=mf_add_entity(c->model,&spec);
+        double initial;
+        if (st==MF_OK && rank)
+            st=mf_set_family_member(c->model,id,c->base,c->dims,ix,rank,ordinal);
+        if (st==MF_OK && number(FIELD(e,"initial"),&initial))
+            st=mf_set_initial(c->model,id,initial);
+        if (st==MF_OK && expr) st=mf_set_expression(c->model,id,expr);
+        return st;
+    }
+    if (c->kind!=MF_FLOW) return MF_OK;
+    const char *suffix=id+strlen(c->base), *origin=NULL,*destination=NULL;
+    char a[MF_FAMILY_ID_CAPACITY],b[MF_FAMILY_ID_CAPACITY];
+    mf_status st=family_end(STR(e,"origin"),suffix,a,&origin);
+    if (st==MF_OK) st=family_end(STR(e,"destination"),suffix,b,&destination);
+    if (st!=MF_OK) return st;
+    mf_flow_spec flow={id,origin,destination,0};
+    return mf_bind_flow(c->model,&flow);
+}
+
+static mf_status build_family(const node *root,mf_model **out,mf_error_info *error)
+{
+    static const char *const top[]={"schema","name","dimensions","entities"};
+    static const char *const fields[]={"id","label","unit","kind","indexed","initial",
+                                       "expression","origin","destination"};
+    static const char *const dimfields[]={"name","labels"};
+    const node *dn=FIELD(root,"dimensions"),*en=FIELD(root,"entities");
+    if (!keys_allowed(root,top,4) || !STR(root,"name") || !dn || dn->type!='[' ||
+        !en || en->type!='[') return MF_ERR_EXPRESSION;
+    mf_dimension dims[MF_FAMILY_MAX_RANK];
+    const char **owned[MF_FAMILY_MAX_RANK]={0};
+    size_t rank=0;
+    mf_model *model=NULL;
+    mf_status st=MF_ERR_EXPRESSION;
+    const char *bad=NULL;
+    for (const node *d=dn->child;d;d=d->next) {
+        if (rank==MF_FAMILY_MAX_RANK || !keys_allowed(d,dimfields,2) || !STR(d,"name"))
+            goto done;
+        const node *labels=FIELD(d,"labels");
+        if (!labels || labels->type!='[') goto done;
+        size_t count=0;
+        for (const node *l=labels->child;l;l=l->next) {
+            if (!str(l) || ++count>MF_FAMILY_MAX_ELEMENTS) goto done;
+        }
+        if (!count) goto done;
+        owned[rank]=calloc(count,sizeof *owned[rank]);
+        if (!owned[rank]) { st=MF_ERR_MEMORY;goto done; }
+        size_t i=0;
+        for (const node *l=labels->child;l;l=l->next) owned[rank][i++]=str(l);
+        dims[rank]=(mf_dimension){STR(d,"name"),owned[rank],count};++rank;
+    }
+    if (!rank) goto done;
+    st=mf_model_create(STR(root,"name"),&model);
+    if (st!=MF_OK) goto done;
+    for (int phase=0;phase<2;++phase) for (const node *e=en->child;e;e=e->next) {
+        bad=STR(e,"id");
+        mf_kind k;
+        const node *indexed=FIELD(e,"indexed"),*initial=FIELD(e,"initial"),
+                   *expression=FIELD(e,"expression");
+        double x;
+        if (!keys_allowed(e,fields,9) || !bad || !STR(e,"unit") ||
+            !kind(STR(e,"kind"),&k) || k==MF_DELAY ||
+            !indexed || (indexed->type!='t' && indexed->type!='f') ||
+            !string_or_null(expression) || !initial ||
+            (!(initial->type=='n' && !initial->value) && !number(initial,&x)) ||
+            (FIELD(e,"label") && !string_or_null(FIELD(e,"label"))) ||
+            (FIELD(e,"origin") && !string_or_null(FIELD(e,"origin"))) ||
+            (FIELD(e,"destination") && !string_or_null(FIELD(e,"destination")))) {
+            st=MF_ERR_EXPRESSION;goto done;
+        }
+        family_context c={model,e,k,phase,bad,dims};
+        if (indexed->type=='t')
+            st=mf_family_expand(bad,dims,rank,str(expression),family_emit,&c);
+        else {
+            const char *ex=str(expression);
+            if (ex && (strchr(ex,'{') || strchr(ex,'}'))) { st=MF_ERR_EXPRESSION;goto done; }
+            st=family_emit(bad,ex,NULL,0,0,&c);
+        }
+        if (st!=MF_OK) goto done;
+    }
+    bad=NULL;st=mf_validate(model);
+done:
+    for (size_t i=0;i<rank;++i) free(owned[i]);
+    if (st!=MF_OK) {
+        describe(error,st,bad,"family","Familia indexada invalida");
+        mf_model_destroy(model);
+    } else *out=model;
+    return st;
+}
+
 static mf_status build(const node *root,mf_model **out,mf_error_info *error)
 {
+    const char *profile=STR(root,"schema");
+    if (profile && !strcmp(profile,"vmar.modelfstc.family/0.1")) return build_family(root,out,error);
     static const char *const top[]={"schema","name","entities","hypotheses","causal_edges"};
     static const char *const fields[]={"id","label","unit","source","kind","expression",
         "initial","origin","destination","signed","origin_factor","destination_factor","stages","tau"};

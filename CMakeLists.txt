@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(vmar_modelfstc VERSION 0.2.0 LANGUAGES C)
+project(vmar_modelfstc VERSION 0.3.0 LANGUAGES C)
 include(CheckCCompilerFlag)
 check_c_compiler_flag("-std=c23" MF_HAS_C23)
 if(MF_HAS_C23)
@@ -19,7 +19,7 @@ option(MF_SANITIZE "Activar ASan y UBSan" OFF)
 option(MF_WITH_VMAR "Integrar con vMAR instalado" OFF)
 option(MF_WITH_NUMALG "Validar espectro con vMAR.NumAlg" OFF)
 find_package(EXPAT REQUIRED)
-add_library(vmar_modelfstc src/model.c src/import.c src/xmile.c src/session.c src/visual.c)
+add_library(vmar_modelfstc src/model.c src/import.c src/xmile.c src/session.c src/visual.c src/viewer.c src/family.c src/events.c src/pipeline.c)
 set_target_properties(vmar_modelfstc PROPERTIES EXPORT_NAME core POSITION_INDEPENDENT_CODE ON)
 add_library(vmar_modelfstc::core ALIAS vmar_modelfstc)
 target_link_libraries(vmar_modelfstc PUBLIC EXPAT::EXPAT)
@@ -28,7 +28,7 @@ if(UNIX)
 endif()
 if(MF_WITH_VMAR)
   find_package(vMAR 0.2.0 EXACT CONFIG REQUIRED)
-  target_sources(vmar_modelfstc PRIVATE src/vmar_adapter.c)
+  target_sources(vmar_modelfstc PRIVATE src/vmar_adapter.c src/pipeline_vmar.c)
   target_link_libraries(vmar_modelfstc PUBLIC vmar::core)
 endif()
 target_include_directories(vmar_modelfstc PUBLIC
@@ -209,4 +209,101 @@ if(MF_WITH_NUMALG AND BUILD_TESTING)
   add_test(NAME h02_spectral COMMAND test_h02_spectral
     "${CMAKE_CURRENT_SOURCE_DIR}/cases/scientific/friberg_5.json"
     "${CMAKE_CURRENT_SOURCE_DIR}/examples/friberg_5_inestable.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_viewer tests/test_viewer.c)
+  target_compile_options(test_viewer PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_viewer PRIVATE vmar_modelfstc)
+  add_test(NAME viewer_contract COMMAND test_viewer "${CMAKE_CURRENT_SOURCE_DIR}/examples/lineal.json")
+endif()
+install(FILES viewer/template.html DESTINATION share/vmar_modelfstc/viewer)
+if(BUILD_TESTING AND MF_WITH_PYTHON AND NOT MF_SANITIZE)
+  add_test(NAME viewer_python COMMAND "${CMAKE_COMMAND}" -E env
+    "MODELFSTC_LIBRARY=$<TARGET_FILE:vmar_modelfstc>"
+    "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/bindings/python" "PYTHONDONTWRITEBYTECODE=1"
+    "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_viewer_python.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/examples/lineal.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_family tests/test_family.c)
+  target_compile_options(test_family PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_family PRIVATE vmar_modelfstc)
+  add_test(NAME family_contract COMMAND test_family)
+endif()
+if(BUILD_TESTING)
+  add_executable(test_family_json tests/test_family_json.c)
+  target_compile_options(test_family_json PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_family_json PRIVATE vmar_modelfstc)
+  add_test(NAME family_json_contract COMMAND test_family_json "${CMAKE_CURRENT_SOURCE_DIR}/examples/familias_h02.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_family_metadata tests/test_family_metadata.c)
+  target_compile_options(test_family_metadata PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_family_metadata PRIVATE vmar_modelfstc)
+  add_test(NAME family_metadata_contract COMMAND test_family_metadata "${CMAKE_CURRENT_SOURCE_DIR}/examples/familias_h02.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_events tests/test_events.c)
+  target_compile_options(test_events PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_events PRIVATE vmar_modelfstc)
+  add_test(NAME events_contract COMMAND test_events)
+  if(MF_WITH_VMAR)
+    add_executable(test_events_vmar tests/test_events_vmar.c)
+    target_compile_options(test_events_vmar PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+    target_link_libraries(test_events_vmar PRIVATE vmar_modelfstc)
+    add_test(NAME events_vmar_contract COMMAND test_events_vmar)
+  endif()
+endif()
+if(BUILD_TESTING AND MF_WITH_PYTHON AND NOT MF_SANITIZE AND MF_WITH_VMAR)
+  add_test(NAME events_python COMMAND "${CMAKE_COMMAND}" -E env
+    "MODELFSTC_LIBRARY=$<TARGET_FILE:vmar_modelfstc>"
+    "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/bindings/python" "PYTHONDONTWRITEBYTECODE=1"
+    "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_events_python.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/examples/lineal.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_pipeline tests/test_pipeline.c)
+  target_compile_options(test_pipeline PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_pipeline PRIVATE vmar_modelfstc)
+  add_test(NAME pipeline_contract COMMAND test_pipeline)
+  if(MF_WITH_VMAR)
+    add_executable(test_pipeline_vmar tests/test_pipeline_vmar.c)
+    target_compile_options(test_pipeline_vmar PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+    target_link_libraries(test_pipeline_vmar PRIVATE vmar_modelfstc)
+    add_test(NAME pipeline_vmar_contract COMMAND test_pipeline_vmar)
+  endif()
+endif()
+if(BUILD_TESTING AND MF_WITH_PYTHON AND NOT MF_SANITIZE AND MF_WITH_VMAR)
+  add_test(NAME pipeline_python COMMAND "${CMAKE_COMMAND}" -E env
+    "MODELFSTC_LIBRARY=$<TARGET_FILE:vmar_modelfstc>"
+    "PYTHONPATH=${CMAKE_CURRENT_SOURCE_DIR}/bindings/python" "PYTHONDONTWRITEBYTECODE=1"
+    "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_pipeline_python.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/examples/lineal.json")
+endif()
+
+if(BUILD_TESTING)
+  add_executable(test_xmile_specs tests/test_xmile_specs.c)
+  target_compile_options(test_xmile_specs PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_xmile_specs PRIVATE vmar_modelfstc)
+  add_test(NAME xmile_specs_contract COMMAND test_xmile_specs "${CMAKE_CURRENT_SOURCE_DIR}/examples/xmile_h06.stmx")
+endif()
+if(BUILD_TESTING)
+  add_executable(test_h07_scientific tests/test_h07_scientific.c)
+  target_compile_options(test_h07_scientific PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_h07_scientific PRIVATE vmar_modelfstc)
+  add_test(NAME h07_scientific_balance COMMAND test_h07_scientific
+    "${CMAKE_CURRENT_SOURCE_DIR}/cases/h07/cadena_frescos.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/cases/h07/renal_ilustrativo.json")
+endif()
+if(BUILD_TESTING AND MF_WITH_VMAR)
+  add_executable(test_h07_vmar tests/test_h07_vmar.c)
+  target_compile_options(test_h07_vmar PRIVATE ${MF_STD_FLAG} -Wall -Wextra -Werror -pedantic -UNDEBUG)
+  target_link_libraries(test_h07_vmar PRIVATE vmar_modelfstc)
+  add_test(NAME h07_vmar_analytic COMMAND test_h07_vmar
+    "${CMAKE_CURRENT_SOURCE_DIR}/cases/h07/cadena_frescos.json")
 endif()

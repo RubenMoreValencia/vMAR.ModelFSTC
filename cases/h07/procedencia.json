@@ -1,0 +1,20 @@
+{
+  "cadena_frescos": {
+    "tipo": "adaptacion sintetica ilustrativa",
+    "referencia_conceptual": "Esteso et al. (2023)",
+    "doi": "10.1007/s12351-023-00769-7",
+    "url": "https://doi.org/10.1007/s12351-023-00769-7",
+    "alcance": "Cinco etapas inspiradas en el articulo. Tasas y condiciones creadas para verificacion numerica. No reproduce la planificacion ni los resultados de los autores."
+  },
+  "renal_ilustrativo": {
+    "tipo": "adaptacion sintetica ilustrativa",
+    "referencia_conceptual": "Mathematical Modeling of Renal Hemodynamics in Physiology and Pathophysiology (2015)",
+    "doi": "10.1016/j.mbs.2015.02.016",
+    "url": "https://doi.org/10.1016/j.mbs.2015.02.016",
+    "alcance": "Balance de dos volumenes de demostracion. No implementa TGF, autoregulacion ni prediccion clinica."
+  },
+  "friberg_5": {
+    "tipo": "referencia sintetica preexistente H02",
+    "alcance": "Ver casos y documentacion H02; no constituye ajuste a datos clinicos."
+  }
+}

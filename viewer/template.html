@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>vMAR ModelFSTC · Visor</title>
+<style>
+*{box-sizing:border-box}body{font:15px system-ui,sans-serif;background:#f1f5f9;color:#17283b;margin:0}
+main{max-width:1200px;margin:auto;padding:16px}.card{background:white;border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:10px 0}
+.controls{display:flex;flex-wrap:wrap;align-items:center;gap:12px}button,select{font:inherit;border:1px solid #94a3b8;border-radius:8px;padding:7px;background:white;color:#17283b}button{cursor:pointer;background:#1d4ed8;color:white}
+input{flex:1;min-width:130px}svg,canvas{display:block;width:100%;height:auto}#diagram{overflow:auto}p{color:#475569}table{border-collapse:collapse;width:100%}td,th{text-align:left;border-bottom:1px solid #e2e8f0;padding:7px}tr[data-index]{cursor:pointer}tr[data-index]:hover{background:#eff6ff}.scroll{max-height:340px;overflow:auto}.muted{font-size:13px;color:#475569}
+</style></head><body><main>
+<div class="card"><h2>Laboratorio de dinámica de sistemas</h2><p>Trayectorias calculadas por el modelo nativo. La reproducción interpola muestras.</p>
+<div class="controls"><label>Escenario <select id="scenario"></select></label>
+<button id="play">▶ Reproducir</button><label>Velocidad <select id="speed"><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></label>
+<label id="timeLabel" for="time"></label><input id="time" type="range" step="any"></div></div>
+<div class="card"><h3>Modelo de Forrester</h3><div id="diagram"><svg id="svg" role="img" aria-label="Modelo de niveles y flujos"></svg></div><p class="muted">Las flechas representan transferencias declaradas. Seleccione una entidad en la tabla para ver su trayectoria.</p></div>
+<div class="card"><h3 id="chartTitle">Trayectoria</h3><canvas id="chart" width="1000" height="260"></canvas></div>
+<div class="card"><h3>Valores del instante</h3><div class="scroll"><table><thead><tr><th>Entidad</th><th>Tipo</th><th>Valor</th><th>Unidad</th></tr></thead><tbody id="rows"></tbody></table></div></div>
+</main><script>
+"use strict";
+const data=__DATA__;
+const E=data.entities, S=data.series, el=id=>document.getElementById(id);
+const colors=['#2563eb','#c2410c','#15803d','#7c3aed','#a16207','#be185d'];
+const kinds=['Stock','Flujo','Auxiliar','Constante','Entrada','Retardo'];
+const fills=['#dbeafe','#ffedd5','#dcfce7','#ede9fe','#fef3c7','#fce7f3'];
+let si=0, chosen=Math.max(0,E.findIndex(e=>e.kind===0)), time=S[0].times[0], playing=false,last=null;
+const fmt=v=>Number(v).toLocaleString('es-PE',{maximumFractionDigits:3});
+S.forEach((s,i)=>{const o=document.createElement('option');o.value=i;o.textContent=s.name;el('scenario').append(o);});
+function sample(t){
+ const s=S[si], a=s.times; if(t<=a[0])return s.values[0]; if(t>=a[a.length-1])return s.values[a.length-1];
+ let l=0,h=a.length-1;while(h-l>1){const m=(l+h)>>1;if(a[m]<=t)l=m;else h=m;}
+ const u=(t-a[l])/(a[h]-a[l]);return s.values[l].map((v,j)=>v+(s.values[h][j]-v)*u);
+}
+const ns='http://www.w3.org/2000/svg', svg=el('svg');
+function shape(tag,attrs,parent=svg){const x=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>x.setAttribute(k,v));parent.append(x);return x;}
+function txt(x,y,text,size=14){const n=shape('text',{x,y,'text-anchor':'middle','font-size':size,fill:'#17283b'});n.textContent=text;}
+const pos=new Map(), stocks=E.filter(e=>e.kind===0), flows=E.filter(e=>e.kind===1);
+const cols=Math.max(1,Math.min(5,Math.max(stocks.length,flows.length))), width=cols*180+30;
+function place(list,offset){list.forEach((e,j)=>pos.set(e.id,[95+(j%cols)*180,offset+Math.floor(j/cols)*100]));}
+place(stocks,45);
+const flowY=45+Math.ceil(stocks.length/cols)*100;place(flows,flowY);
+const others=E.filter(e=>e.kind>1);place(others,flowY+Math.ceil(flows.length/cols)*100);
+const height=flowY+Math.ceil(flows.length/cols)*100+Math.ceil(others.length/cols)*100;
+svg.setAttribute('viewBox',`0 0 ${width} ${Math.max(100,height)}`);
+const defs=shape('defs',{}), marker=shape('marker',{id:'arrow',markerWidth:8,markerHeight:8,refX:7,refY:4,orient:'auto'},defs);
+shape('path',{d:'M0 0 L8 4 L0 8 Z',fill:'#64748b'},marker);
+E.forEach(e=>{if(e.kind!==1)return;
+ const p=pos.get(e.id);
+ if(e.origin&&pos.has(e.origin)){const a=pos.get(e.origin);shape('path',{d:`M${a[0]} ${a[1]+24} L${p[0]} ${p[1]-25}`,stroke:'#64748b',fill:'none','marker-end':'url(#arrow)'});}
+ if(e.destination&&pos.has(e.destination)){const b=pos.get(e.destination);shape('path',{d:`M${p[0]} ${p[1]-25} L${b[0]} ${b[1]+24}`,stroke:'#64748b',fill:'none','marker-end':'url(#arrow)'});}
+});
+const labels=[];
+E.forEach((e,i)=>{const [x,y]=pos.get(e.id);
+ const g=shape('rect',{x:x-76,y:y-24,width:152,height:48,rx:e.kind===0?3:12,fill:fills[e.kind],stroke:colors[e.kind]});
+ g.style.cursor='pointer';g.onclick=()=>{chosen=i;render();};
+ txt(x,y-5,e.label.length>21?e.label.slice(0,20)+'…':e.label,13);
+ const n=shape('text',{x,y:y+13,'text-anchor':'middle','font-size':12,fill:'#334155'});labels.push(n);
+});
+const ctx=el('chart').getContext('2d');
+const rowValues=E.map((e,i)=>{
+ const tr=document.createElement('tr');tr.dataset.index=i;
+ tr.onclick=()=>{chosen=i;render();};
+ [e.label,kinds[e.kind],'',e.unit].forEach(z=>{const td=document.createElement('td');td.textContent=z;tr.append(td);});
+ el('rows').append(tr);return tr.children[2];
+});
+function render(){
+ const s=S[si],v=sample(time);
+ el('timeLabel').textContent='Tiempo '+fmt(time);el('time').value=time;
+ labels.forEach((n,i)=>{n.textContent=fmt(v[i])+' '+E[i].unit;});
+ rowValues.forEach((td,i)=>{const value=fmt(v[i]);if(td.textContent!==value)td.textContent=value;});
+ el('chartTitle').textContent='Trayectoria · '+E[chosen].label;
+ const w=1000,h=260,l=75,r=20,b=35,top=15, vals=s.values.map(row=>row[chosen]);
+ let lo=Math.min(...vals),hi=Math.max(...vals);if(lo===hi){lo-=1;hi+=1;}
+ const t0=s.times[0],t1=s.times[s.times.length-1],X=t=>l+(t-t0)/(t1-t0||1)*(w-l-r),Y=z=>h-b-(z-lo)/(hi-lo)*(h-b-top);
+ ctx.clearRect(0,0,w,h);ctx.font='14px system-ui';ctx.fillStyle='#475569';
+ for(let i=0;i<=4;i++){let z=lo+(hi-lo)*i/4,y=Y(z);ctx.strokeStyle='#e2e8f0';ctx.beginPath();ctx.moveTo(l,y);ctx.lineTo(w-r,y);ctx.stroke();ctx.textAlign='right';ctx.fillText(fmt(z),l-6,y+4);}
+ ctx.strokeStyle=colors[E[chosen].kind];ctx.lineWidth=2;ctx.beginPath();vals.forEach((z,i)=>{if(i)ctx.lineTo(X(s.times[i]),Y(z));else ctx.moveTo(X(s.times[i]),Y(z));});ctx.stroke();
+ ctx.strokeStyle='#334155';ctx.beginPath();ctx.moveTo(X(time),top);ctx.lineTo(X(time),h-b);ctx.stroke();
+ ctx.textAlign='center';ctx.fillText(fmt(t0),l,h-10);ctx.fillText(fmt(t1),w-r,h-10);
+}
+function bounds(){const s=S[si];time=s.times[0];el('time').min=time;el('time').max=s.times[s.times.length-1];render();}
+el('scenario').onchange=e=>{si=+e.target.value;bounds();};
+el('time').oninput=e=>{time=+e.target.value;render();};
+el('play').onclick=()=>{playing=!playing;last=null;if(playing&&time>=+el('time').max)time=+el('time').min;el('play').textContent=playing?'⏸ Pausar':'▶ Reproducir';};
+function tick(now){if(playing){if(last!==null){let end=+el('time').max,start=+el('time').min;time=Math.min(end,time+Math.min(.1,(now-last)/1000)*(end-start)/10*(+el('speed').value));render();if(time>=end){playing=false;el('play').textContent='▶ Reproducir';}}last=now;}requestAnimationFrame(tick);}
+bounds();requestAnimationFrame(tick);
+</script></body></html>

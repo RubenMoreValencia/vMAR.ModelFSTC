@@ -1,0 +1,17 @@
+{
+  "schema": "vmar.modelfstc.family/0.1",
+  "name": "Inventario por producto y región",
+  "dimensions": [
+    {"name": "Producto", "labels": ["Uva", "Mango"]},
+    {"name": "Region", "labels": ["Piura", "Norte"]}
+  ],
+  "entities": [
+    {"id": "K", "unit": "1/d", "kind": "constant", "indexed": false,
+     "initial": 0.1, "expression": null},
+    {"id": "Inventario", "unit": "kg", "kind": "stock", "indexed": true,
+     "initial": 100, "expression": null},
+    {"id": "Salida", "unit": "kg/d", "kind": "flow", "indexed": true,
+     "initial": null, "expression": "K * {Inventario}",
+     "origin": "{Inventario}", "destination": null}
+  ]
+}

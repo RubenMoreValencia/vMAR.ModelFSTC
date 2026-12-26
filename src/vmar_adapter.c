@@ -12,6 +12,8 @@ struct mf_vmar_context {
     double *values;
     size_t entities, states;
     mf_status field_status;
+    const double *overrides;
+    const unsigned char *active;
 };
 static mf_status from_vmar(vmar_status s)
 {
@@ -61,6 +63,9 @@ vmar_status mf_vmar_field(double time,const double *state,size_t dimension,
     memset(ctx->values,0,ctx->entities*sizeof(*ctx->values));
     if (ctx->external)
         ctx->field_status=ctx->external(time,ctx->values,ctx->entities,ctx->user);
+    if (ctx->field_status==MF_OK && ctx->active)
+        for (size_t i=0;i<ctx->entities;++i)
+            if (ctx->active[i]) ctx->values[i]=ctx->overrides[i];
     if (ctx->field_status==MF_OK)
         ctx->field_status=mf_dynamic_field(ctx->compiled,state,dimension,
                                           ctx->values,ctx->entities,derivative,dimension);
@@ -107,4 +112,48 @@ mf_status mf_vmar_integrate(mf_vmar_context *ctx,vmar_integrator method,
         memcpy(trajectory+(j+1)*n,next,n*sizeof(*next)); ++*written;
     }
     free(work); free(next); return st;
+}
+
+typedef struct {
+    mf_vmar_context *ctx;
+    vmar_integrator method;
+    double *work;
+    size_t count;
+} event_context;
+
+static mf_status zero_external(double t,double *v,size_t n,void *user)
+{
+    (void)t;(void)v;(void)n;(void)user; return MF_OK;
+}
+static mf_status event_step(double t,double h,const double *x,size_t n,
+    const double *v,const unsigned char *active,size_t entities,double *next,void *user)
+{
+    event_context *c=user;
+    if (entities!=c->ctx->entities) return MF_ERR_ARGUMENT;
+    c->ctx->overrides=v;c->ctx->active=active;
+    mf_status st=mf_vmar_step(c->ctx,c->method,t,h,x,n,c->work,c->count,next);
+    c->ctx->overrides=NULL;c->ctx->active=NULL;
+    return st;
+}
+mf_status mf_vmar_integrate_events(const mf_compiled *model,vmar_integrator method,
+    mf_external_fn external,void *user,const double *times,size_t samples,
+    const double *initial,size_t states,const mf_event *events,size_t event_count,
+    double *trajectory,size_t capacity,size_t *written)
+{
+    if (written) *written=0;
+    mf_vmar_context *ctx=NULL;
+    mf_status st=mf_vmar_context_create(model,external?external:zero_external,user,&ctx);
+    if (st!=MF_OK) return st;
+    size_t count=0;
+    if (states!=ctx->states) st=MF_ERR_ARGUMENT;
+    if (st==MF_OK) st=mf_vmar_workspace(method,states,&count);
+    if (st==MF_OK && count>SIZE_MAX/sizeof(double)) st=MF_ERR_MEMORY;
+    double *work=st==MF_OK?malloc(count*sizeof(*work)):NULL;
+    if (st==MF_OK && !work) st=MF_ERR_MEMORY;
+    if (st==MF_OK) {
+        event_context c={ctx,method,work,count};
+        st=mf_events_integrate(model,event_step,&c,times,samples,initial,states,
+                              events,event_count,trajectory,capacity,written);
+    }
+    free(work);mf_vmar_context_destroy(ctx);return st;
 }
