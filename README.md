@@ -2,6 +2,26 @@
 
 Biblioteca C23 para construir modelos Forrester y grafos causales a partir de sistemas y ecuaciones declaradas. Incluye balances, auxiliares, constantes, entradas y retardos por etapas. Ofrece intercambio JSON y un subconjunto experimental XMILE.
 
+
+## Caso experimental ART01 — Control y auditoría de saturación hospitalaria
+
+El [cuaderno Python](examples/notebooks/ART01_Control_Optimo/art01_control_optimo_determinista_auditoria_homeostatica.ipynb) presenta un modelo ilustrativo de dinámica hospitalaria inspirado en Piura. Compara E0 sin control, E1 con protocolo reactivo por umbral y E2 con una política de control parametrizada y optimizada numéricamente.
+
+El modelo declara stocks, flujos, entradas y auxiliares en JSON. ModelFSTC compila el modelo y exporta los diagramas. La integración temporal utiliza vMAR con RK4. El cuaderno llama a vMAR.Opt mediante ctypes para la búsqueda con cotas y diferencias finitas del gradiente, y a vMAR.HomeoFSTC y vMAR.EntroFSTC para indicadores de viabilidad y entropía. Incluye un análisis de sensibilidad tipo Sobol, tablas LaTeX, figuras y diagramas Forrester y causales.
+
+### Ejecución en Kaggle
+
+1. Cree un notebook con Python y habilite Internet para clonar los repositorios públicos.
+2. Abra el cuaderno enlazado y ejecute las celdas en orden. La primera reconstruye bibliotecas en /kaggle/working y elimina allí las carpetas vmar_build y vmar_install antes de compilar.
+3. Se requieren Git, CMake, compilador C23/C2x, Expat, Graphviz (dot), NumPy, pandas y Matplotlib. Las bibliotecas nativas y sus bindings deben ser compatibles. Revise la salida de compilación y las versiones antes de continuar.
+4. La ejecución genera modelo_hospital.json y fuentes de diagramas en salida_fstc/. El ZIP paquete_manuscrito_piura.zip reúne las figuras y tablas solicitadas en /kaggle/working.
+
+### Alcance experimental
+
+Los parámetros y escenarios son ilustrativos. La solución numérica depende de la parametrización, los límites y el criterio de parada del optimizador. Conviene revisar su estado de terminación y contrastar los indicadores con las unidades y el intervalo de muestreo. El análisis de sensibilidad es exploratorio. La aplicación requiere validación independiente antes de cualquier uso clínico o de planificación real.
+
+Los proveedores se clonan desde sus ramas predeterminadas. Para reproducibilidad estricta, registre y fije sus commits y compruebe la compatibilidad de las API. La disponibilidad de dependencias y la ejecución completa en Kaggle deben verificarse en el entorno del usuario.
+
 ## Validación local
 
 Se requieren CMake 3.21+, CTest, compilador C23/C2x, Expat, Python 3 y R. La validación completa utiliza vMAR 0.2.0 y, opcionalmente, vMAR.EQUDIF 0.5.0. Configure VMAR_SOURCE, VMAR_PREFIX y VMAR_EQUDIF_SOURCE según las rutas locales. MF_SKIP_EQUDIF=1 omite el adaptador opcional.
@@ -100,3 +120,4 @@ Validación macOS pendiente.
 ## H08 · Cierre candidato
 
 Consultar docs/FSTC03_H08.md y validar con validar_fstc03_h08.R.
+
